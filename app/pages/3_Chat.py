@@ -1,0 +1,192 @@
+"""Chat page — grounded Q&A with page citations (PRD §11.3 D, §8.3).
+
+Header: document + language selector + style toggles + Clear chat.
+Messages: source chips with expandable snippets, inline explain buttons.
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from app.core.errors import ParhoError
+from app.core.types import LANGUAGE_LABELS, Style
+from app.services import chat_service
+from app.ui import components, state
+
+st.set_page_config(page_title="Chat — ParhoAI", page_icon="💬", layout="wide")
+
+user_id = state.require_login()
+
+
+def _style_controls() -> Style:
+    """Language segmented control + step/examples toggles (FR-CHAT-6)."""
+    col1, col2, col3, col4 = st.columns([2, 1, 1, 1])
+    language = col1.segmented_control(
+        "Language",
+        options=list(LANGUAGE_LABELS.keys()),
+        format_func=lambda k: LANGUAGE_LABELS[k],
+        default=st.session_state.get("chat_language", "english"),
+        key="chat_language_ctrl",
+    )
+    if language:
+        st.session_state["chat_language"] = language
+    steps = col2.toggle("Step by step", key="chat_steps", value=st.session_state.get("chat_steps", False))
+    examples = col3.toggle("With examples", key="chat_examples",
+                           value=st.session_state.get("chat_examples", False))
+    if col4.button("🗑 Clear chat", key="clear_chat"):
+        st.session_state["confirm_clear"] = True
+
+    return Style(
+        language=st.session_state.get("chat_language", "english"),
+        step_by_step=bool(steps),
+        with_examples=bool(examples),
+    )
+
+
+def _render_message(turn) -> None:  # type: ignore[no-untyped-def]
+    """Render one chat message; assistant messages get source chips (FR-CHAT-3)."""
+    is_user = turn.role == "user"
+    with st.chat_message("user" if is_user else "assistant"):
+        st.markdown(turn.content)
+        if not is_user and turn.sources:
+            with st.expander("📖 Sources"):
+                for src in turn.sources:
+                    page = src.get("page", "?")
+                    snippet = str(src.get("snippet", ""))[:300]
+                    st.markdown(f"**p. {page}** — {snippet}")
+
+
+def _empty_state(document_id) -> None:  # type: ignore[no-untyped-def]
+    """Suggested questions from topics, static fallback (PRD §11.3 D)."""
+    st.markdown(
+        """
+        <div class="ph-empty">
+          <div class="ph-empty-icon">💬</div>
+          <h3>Ask anything about your document</h3>
+          <p>ParhoAI answers only from your PDF and cites the page numbers it used.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    questions = st.session_state.get("suggested_questions")
+    if questions is None:
+        with st.spinner("Preparing suggested questions…"):
+            questions = chat_service.suggested_questions(user_id, document_id)
+        st.session_state["suggested_questions"] = questions
+    for i, q in enumerate(questions):
+        if st.button(q, key=f"sugg_{i}", use_container_width=True):
+            st.session_state["pending_question"] = q
+            st.rerun()
+
+
+def main() -> None:
+    """Render the chat page."""
+    components.brand_header("Chat with your document")
+
+    document_id = state.get_active_document_id()
+    if document_id is None:
+        components.empty_state(
+            title="No document selected",
+            message="Upload a PDF or choose one from My Documents first.",
+            action_label="Go to My Documents",
+            action_page="2_Documents.py",
+            icon="💬",
+        )
+        return
+
+    from app.services.document_service import get_document
+
+    try:
+        document = get_document(user_id, document_id)
+    except ParhoError as exc:
+        st.error(exc.user_message)
+        return
+
+    # ---- Header ----
+    st.markdown(
+        f'<div class="ph-card" style="display:flex;justify-content:space-between;'
+        f'align-items:center;gap:8px;flex-wrap:wrap;">'
+        f'<strong>📄 {document.filename}</strong>'
+        f'{components.status_badge(document.status)}</div>',
+        unsafe_allow_html=True,
+    )
+
+    if document.status != "ready":
+        st.info("This document is still being processed — chat will unlock when it's ready.")
+        return
+
+    style = _style_controls()
+
+    if st.session_state.get("confirm_clear"):
+        st.warning("Clear this conversation? All messages will be deleted.")
+        c1, c2 = st.columns(2)
+        if c1.button("Yes, clear", key="confirm_clear_yes", type="primary"):
+            session = chat_service.get_or_create_session(user_id, document_id)
+            chat_service.clear(user_id, session.id)
+            st.session_state.pop("confirm_clear", None)
+            components.toast_success("Conversation cleared.")
+            st.rerun()
+        if c2.button("Cancel", key="confirm_clear_no"):
+            st.session_state.pop("confirm_clear", None)
+            st.rerun()
+
+    # ---- Session + history ----
+    try:
+        chat_session = chat_service.get_or_create_session(user_id, document_id)
+        history = chat_service.history(user_id, chat_session.id)
+    except ParhoError as exc:
+        st.error(exc.user_message)
+        return
+
+    # Reset suggestions when switching documents.
+    if st.session_state.get("suggested_for") != str(document_id):
+        st.session_state.pop("suggested_questions", None)
+        st.session_state["suggested_for"] = str(document_id)
+
+    if not history:
+        _empty_state(document_id)
+    else:
+        for turn in history:
+            _render_message(turn)
+
+    # ---- Pending suggestion click ----
+    pending = st.session_state.pop("pending_question", None)
+    question = pending or st.chat_input("Ask anything about your document…")
+
+    if not question:
+        return
+    if len(question) > 2000:
+        st.error("Your message is too long (max 2,000 characters).")
+        return
+
+    # Render the user's message immediately.
+    with st.chat_message("user"):
+        st.markdown(question)
+
+    try:
+        with st.chat_message("assistant"):
+            with st.spinner("Reading your document…"):
+                answer = chat_service.ask(user_id, chat_session.id, question, style)
+            st.markdown(answer.text)
+            if answer.found and answer.sources:
+                with st.expander("📖 Sources"):
+                    for src in answer.sources:
+                        st.markdown(f"**p. {src.page}** — {src.snippet}")
+            elif not answer.found:
+                st.caption("ℹ️ Not found in your document — ParhoAI won't guess.")
+    except ParhoError as exc:
+        # FR-CHAT-8: failed generations are never saved as assistant messages.
+        st.error(exc.user_message)
+        if "busy" in exc.user_message.lower() or "reach" in exc.user_message.lower():
+            if st.button("Retry", key="chat_retry"):
+                st.rerun()
+    except Exception:  # noqa: BLE001
+        from app.core.logging import new_correlation_id
+
+        ref = new_correlation_id()
+        st.error(f"Unexpected error (ref: {ref}). Please try again.")
+    else:
+        st.rerun()  # reload history so the persisted exchange renders uniformly
+
+
+main()

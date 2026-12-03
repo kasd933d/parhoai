@@ -1,0 +1,89 @@
+"""ParhoAI entrypoint — run with ``streamlit run app/main.py`` (PRD §19).
+
+Responsibilities (M0): config check, logging, theming, and the auth gate that
+protects every app page (PRD §10.1 step 4). Page routing uses ``st.navigation``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import streamlit as st
+
+from app.core.config import get_settings
+from app.core.logging import get_logger, setup_logging
+
+setup_logging()
+log = get_logger(__name__)
+
+PAGES_DIR = Path(__file__).parent / "pages"
+
+st.set_page_config(
+    page_title="ParhoAI — Your Personal AI Study Assistant",
+    page_icon="📚",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+
+def _inject_styles() -> None:
+    """Load the design-system CSS (PRD §11.1). Static file only (SEC-8)."""
+    css_path = Path(__file__).parent / "ui" / "styles.css"
+    if css_path.exists():
+        st.markdown(f"<style>{css_path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+
+
+def _show_setup_error(message: str) -> None:
+    """Owner-facing configuration error page — never leaks secret values (SEC-2)."""
+    st.title("⚙️ Setup required")
+    st.error(message)
+    st.info(
+        "Copy `.env.example` to `.env` and fill in the required values, or set them in "
+        "`.streamlit/secrets.toml` when deploying."
+    )
+    st.stop()
+
+
+def main() -> None:
+    """Render the app: config gate → auth gate → authenticated navigation."""
+    settings = get_settings()
+    _inject_styles()
+
+    # Fail fast on missing production config (SEC-2) without printing values.
+    if settings.is_production and not settings.llm_key_configured:
+        _show_setup_error("AI provider is not configured. Set the API key in your environment.")
+
+    # ---- Auth gate (PRD §10.1): unauthenticated visitors see Landing + Login ----
+    from app.ui import auth_view, state  # deferred: keeps startup fast
+
+    pages = [
+        st.Page(str(PAGES_DIR / "1_Dashboard.py"), title="Dashboard", icon="🏠", default=True),
+        st.Page(str(PAGES_DIR / "2_Documents.py"), title="My Documents", icon="📄"),
+        st.Page(str(PAGES_DIR / "3_Chat.py"), title="Chat", icon="💬"),
+        st.Page(str(PAGES_DIR / "4_Summaries.py"), title="Summaries", icon="📝"),
+        st.Page(str(PAGES_DIR / "5_Quizzes.py"), title="Quizzes", icon="❓"),
+        st.Page(str(PAGES_DIR / "6_Study_Mode.py"), title="Study Mode", icon="🎓"),
+        st.Page(str(PAGES_DIR / "7_Settings.py"), title="Settings", icon="⚙️"),
+    ]
+    # Built (not run) before the gate so Streamlit's auto page menu is replaced
+    # even for logged-out visitors — no app pages leak into the landing sidebar.
+    nav = st.navigation(pages, position="sidebar")  # PRD §11.2: sidebar nav links
+
+    if not state.is_authenticated():
+        # Landing has no app chrome: hide the sidebar nav Streamlit renders.
+        st.markdown(
+            "<style>section[data-testid='stSidebar']{display:none}</style>",
+            unsafe_allow_html=True,
+        )
+        auth_view.render_landing()
+        return
+
+    # ---- Authenticated navigation (PRD §11.2) ----
+    from app.ui import sidebar
+
+    sidebar.render()
+    nav.run()
+
+
+if __name__ == "__main__":
+    main()
