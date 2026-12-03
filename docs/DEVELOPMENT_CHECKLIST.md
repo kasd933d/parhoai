@@ -1,0 +1,103 @@
+# Development Checklist — ParhoAI
+
+> Generated from PRD §20. Updated as work progresses (22 Nov 2026; last touch 2 Dec 2026).
+
+## Milestones
+
+Numbering follows PRD §22.
+
+- [x] M0 — Project foundation (skeleton, config, logging, errors, DB engine + models + migrations)
+- [x] M1 — Authentication (register/login/logout, bcrypt, throttling, session gate)
+- [x] M2 — PDF ingestion (uploader, validators, extractor, cleaner, documents list/delete, status)
+- [x] M3 — AI layer + embeddings (provider abstraction, retry, rate limit, chunker, retriever) — *live API call pending key*
+- [x] M4 — Grounded chat (RAG Q&A with citations, history, clear, style selector, not-found gate) — *AC-CHAT live tests pending key*
+- [x] M5 — Summarizer (5 modes, map-reduce, cache, download) — *live pending key*
+- [x] M6 — Quiz generator (JSON validation, shuffle, attempts, history)
+- [x] M7 — Explanation mode + Study Mode (topics, mastery, revision Q&A, next-topic, explain panel)
+- [x] M8 — Dashboard, Settings, UI polish (24 AppTest UI cases + manual browser sweep; screenshots pending live UI pass)
+- [ ] M9 — Hardening & deployment
+  - [x] Full test suite green: **155 passed** (ruff clean, 2 Dec 2026)
+  - [x] Coverage ≥ 70 %: **74.40 %** with `--cov-fail-under=70` (CI gate)
+  - [x] CI workflow per PRD §18.6 (`.github/workflows/ci.yml`: ruff, pytest `-m "not live"`, pip-audit, gitleaks)
+  - [x] `pip-audit` run: no known vulnerabilities
+  - [x] Secret scan: manual pattern scan clean (no `AIza`/`sk-`/`ghp_`/`AKIA` anywhere); gitleaks job in CI (no local binary)
+  - [x] Live AI test suite (`tests/live/`, gated by `RUN_LIVE=1` + key, deselected in CI) — *executes once key provided*
+  - [ ] Manual QA per PRD §18.5 incl. live AI rows — *needs `GOOGLE_API_KEY`*
+  - [ ] Postgres run-through (PRD §20) — *needs a Postgres instance*
+  - [ ] Public deploy + demo assets — *needs hosting account*
+- [ ] M10 — [Stretch] BM25/MMR/persistent login/streaming (only if time remains)
+
+## Core features
+
+- [x] Register / login / logout
+- [x] Upload PDF
+- [x] Extract text page by page
+- [x] Chunk + embed + retrieve
+- [x] Generate summary
+- [x] RAG chat with page citations
+- [x] Generate quiz (MCQ, 4 options)
+- [x] Score quiz + show explanation
+- [x] Topic-by-topic breakdown
+- [x] Weak-topic dashboard
+- [x] Study mode
+- [x] Settings (profile, appearance, change password, delete account)
+
+## Non-functional
+
+- [x] Clear error messages (auth, upload, PDF processing, AI failure)
+- [x] Input validation (email, password, file size, file type)
+- [x] Loading indicators for long AI operations
+- [x] Graceful failure when API key missing (explained error, not crash)
+- [x] PDFs processed page by page with progress
+- [x] Reasonable response times (streaming-ready structure; provider calls bounded)
+
+## Testing
+
+- [x] Unit tests for core logic (10 files)
+- [x] Integration tests for main workflows (RAG flow, quiz flow, summary/topics flow)
+- [x] Test database isolated from development DB (in-memory SQLite per test)
+- [x] Streamlit AppTest UI tests (auth gate, register/login validation, all 7 pages ± ready document, sidebar, settings save) — `tests/ui/test_pages.py`
+- [x] Automated test run — **`pytest tests/ -q` → 155 passed, 4 skipped (live)** (2 Dec 2026)
+- [x] `ruff check app tests scripts migrations` clean — **All checks passed**
+- [x] Coverage measured and above CI gate — `--cov=app --cov-fail-under=70` → **74.40 %**
+- [x] Live AI tests written and gated (`tests/live/`, `RUN_LIVE=1`, `-m "not live"` in CI)
+- [x] `pip-audit` — no known vulnerabilities
+- [x] Browser smoke test (register → login → nav → upload → all 7 pages → settings → logout)
+
+## Documentation
+
+- [x] README with setup instructions, API key guide, architecture
+- [x] PRD link
+- [x] Tech stack listed
+- [x] Setup steps clear
+- [x] API key instructions (`.env.example` + README)
+- [x] Common errors / troubleshooting
+- [x] Development progress log (`docs/DEVELOPMENT_PROGRESS.md`)
+- [x] Decision log (`docs/DECISIONS.md`)
+- [x] Verification log (`docs/VERIFICATION_LOG.md`)
+- [x] Screenshots folder (`screenshots/` created; captures pending UI smoke run)
+
+## Deployment
+
+- [x] Streamlit Cloud configuration prepared (`.streamlit/config.toml`, secrets example)
+- [x] Requirements file (`requirements.txt` with pinned versions)
+- [x] Environment variables documented (`.env.example`)
+- [x] Database migration strategy (Alembic `0001_initial` + `scripts/init_db.py`)
+- [x] `.gitignore` excludes `.env`, `.venv`, `uploads`, `*.db`, `__pycache__`
+- [x] CI workflow (`.github/workflows/ci.yml`, PRD §18.6)
+- [ ] Git repo committed in milestone layers (repo initialised; commits pending)
+- [ ] Final deployment verification (needs API key + hosting account)
+
+## Security
+
+- [x] API keys excluded from git
+- [x] Database credentials excluded from git
+- [x] `.env.example` contains no real values
+- [x] User isolation enforced (`user_id` in every repository query)
+
+## Hackathon submission
+
+- [ ] Repository link (after `git init` + remote)
+- [ ] Demo video (3–5 min)
+- [ ] README reviewed
+- [ ] Submission form completed (deadline: TBC — owner to confirm rules, VERIFICATION_LOG V1)

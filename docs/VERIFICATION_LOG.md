@@ -1,0 +1,117 @@
+# Verification Log — PRD [VERIFY] items
+
+Rule (PRD §24.16): every [VERIFY] item is resolved here with **source URL, date
+and finding**. If a verified fact contradicts the PRD, the owner is told before
+the design changes. Never guess limits, prices or model IDs.
+
+| # | Item | Status |
+|---|---|---|
+| V1 | Hackathon official rules | ⏳ Owner must copy from organiser page |
+| V2 | Gemini free-tier limits & data-use terms | ⚠️ Partially verified |
+| V3 | Exact model IDs (generation + embeddings) | ✅ Verified |
+| V4 | Groq free-tier limits | ⏳ Not yet needed (fallback only) |
+| V5 | Roman Urdu quality eval | ⏳ Manual test after M4 |
+| V6 | Streamlit Cloud limits | ⏳ Before M9 deploy |
+| V7 | Free Postgres limits | ⏳ Before M9 deploy |
+| V8 | Streamlit theming capability | ⚠️ Partially verified |
+| V9 | pypdf extraction quality | ✅ Verified with fixtures |
+| V10 | Retrieval threshold tuning | ⏳ eval script at M3/M9 |
+| V11 | Library versions to pin | ✅ Verified (PyPI, 22 Nov 2026) |
+| V12 | Licence choice | ⏳ Owner decision (MIT proposed) |
+
+---
+
+## V3 — Exact current model IDs ✅
+
+**Source:** https://ai.google.dev/gemini-api/docs/models and
+https://ai.google.dev/gemini-api/docs/models/gemini-embedding-001
+**Date checked:** 22 Nov 2026
+
+**Findings:**
+
+- **Deprecated (must NOT use):** `gemini-2.5-flash` and `gemini-2.5-pro` are
+  deprecated; effective **1 Dec 2026** requests to `gemini-2.5-flash` auto-route
+  to `gemini-3.5-flash-lite`. `gemini-2.0-flash` is shut down.
+- **Current stable generation models (Nov 2026):**
+  - `gemini-3.8-flash` — stable flagship flash (1M context)
+  - `gemini-3.6-flash` — stable workhorse flash (1M context)
+  - `gemini-3.5-flash-lite` — fastest/cheapest stable (1M context)
+  - `gemini-4-hydrogen` / `gemini-4-argon` — newest Gemini 4 family
+- **Embeddings:**
+  - `gemini-embedding-001` — text embeddings; **input token limit 2,048**;
+    **output dimensions flexible 128–3072, recommended 768 / 1536 / 3072**;
+    stable version id `gemini-embedding-001`.
+  - `gemini-embedding-2` — newer multimodal (text/image/video/audio/PDF).
+- **SDK:** `google-genai` 3.6.1 (installed). Docs show the **Interactions API**
+  as the default interface since June 2026, with `generateContent` still
+  supported (legacy). ParhoAI uses `client.models.generate_content` (stable in
+  the SDK) — to be confirmed with a live smoke test at M3.
+
+**Decision (recorded in DECISIONS.md):**
+- `LLM_MODEL` default recommendation: `gemini-3.6-flash` (stable, flash-class,
+  good multilingual quality; PRD §13.2 asks for a flash-class model).
+- `EMBEDDING_MODEL` recommendation: `gemini-embedding-001` with
+  `output_dimensionality=768` (recommended value; smaller = faster/cheaper and
+  sufficient for ≤600 chunks per document).
+- Model IDs live **only** in `.env` / secrets — never in code (PRD rule 7).
+
+## V2 — Gemini free-tier limits ⚠️ partial
+
+**Sources:**
+- https://ai.google.dev/gemini-api/rate-limits (checked 22 Nov 2026)
+- https://ai.google.dev/gemini-api/docs/rate-limits
+
+**Findings:**
+- Rate limits are **per project**, measured in RPM / TPM / RPD, and **vary by
+  model and usage tier**; Google states exact numbers are shown in
+  **AI Studio → Rate Limit page** and are "not guaranteed".
+- Free tier exists ("Usage tier: Free — active project / free trial").
+- The public docs page does **not** publish per-model free-tier RPM/TPM/RPD
+  numbers for the current model line — they must be read from the owner's own
+  AI Studio account (https://aistudio.google.com/rate-limit).
+
+**Action for owner:** open AI Studio → Rate limits, screenshot/copy the free-tier
+numbers for `gemini-3.6-flash` and `gemini-embedding-001`, and paste them here
+before M9 (NFR-9 requires operating within free tier for ≤200 AI calls/day).
+
+**Mitigation already built:** app-level per-user limits (20 AI calls / 10 min,
+100 / day, PRD §13.10) sit well below any plausible free-tier RPM.
+
+## V11 — Library versions pinned ✅
+
+**Source:** PyPI JSON API / `pip index versions` — **22 Nov 2026**
+
+streamlit 1.67.0 · sqlalchemy 2.1.9 · alembic 1.20.1 · pydantic 2.14.4 ·
+pydantic-settings 2.16.3 · python-dotenv 1.2.4 · bcrypt 5.0.0 · pypdf 7.1.1 ·
+numpy 2.5.5 · google-genai 3.6.1 · openai 3.57.0 · psycopg 3.3.9 ·
+pytest 9.2.0 · pytest-cov 7.1.0 · pytest-mock 3.17.0 · ruff 0.17.6
+
+**Conflict found & resolved:** `google-genai 3.6.1` requires
+`tenacity>=8.2.3,<9.2.0`; PRD listed tenacity 9.2.1 → dropped the explicit pin
+(retry implemented in `app/ai/retry.py` per PRD §19 anyway).
+
+## V8 — Streamlit theming ⚠️ partial
+
+**Finding:** `.streamlit/config.toml` sets a static light theme; runtime
+light/dark switching inside a session is limited (Streamlit theme follows the
+config/browser, `st.switch_theme` availability must be confirmed at M8).
+Plan per PRD fallback: CSS variables react to `prefers-color-scheme`, Settings
+toggle stored in `user_settings` and applied via CSS class where possible.
+
+## V1 — Hackathon rules ⏳ (owner)
+
+Not verifiable from public sources by the agent. Owner must paste official
+requirements here before M9 (PRD §21).
+
+## V9 — pypdf extraction quality ✅ (29 Nov 2026)
+
+**Finding:** `pypdf==7.1.1` extracts text from generated fixture PDFs reliably and
+preserves page numbering. Verified by `tests/unit/test_pdf.py` (page numbers, multi-page
+counts, encrypted/corrupt/oversize rejection) and by a real end-to-end upload through the
+Streamlit UI: a 3-page fixture PDF ran validating → extracting → validating → indexing →
+*Embedding 2 chunks…* and only failed at the embedding step because no API key is set.
+
+**Limits found:** pypdf returns no text for image-only pages, so scanned detection is
+done by counting image XObjects (`app/pdf/extractor.py`) rather than trusting text
+extraction — see `validate_text_presence`. Line-wrapped text arrives with hard newlines,
+handled by `normalize_whitespace`.
