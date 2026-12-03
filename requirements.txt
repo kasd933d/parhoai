@@ -1,0 +1,16 @@
+# ParhoAI runtime dependencies — pinned (PRD §20.4, versions checked on PyPI 22 Nov 2026)
+streamlit==1.67.0
+sqlalchemy==2.1.9
+alembic==1.20.1
+pydantic==2.14.4
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+bcrypt==5.0.0
+pypdf==7.1.1
+numpy==2.5.5
+google-genai==3.6.1
+openai==3.57.0
+# tenacity is pulled in transitively by google-genai (<9.2.0); retry logic is
+# implemented in app/ai/retry.py per PRD §19 so no extra pin is needed.
+# Production PostgreSQL driver (local dev uses SQLite, no driver needed)
+psycopg[binary]==3.3.9

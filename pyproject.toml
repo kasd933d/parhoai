@@ -1,0 +1,46 @@
+[project]
+name = "parhoai"
+version = "0.1.0"
+description = "ParhoAI — AI study assistant (Streamlit + RAG)"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = [
+    "live: calls the real AI provider; skipped unless RUN_LIVE=1 and a key is configured (PRD §18.5)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning:passlib.*",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = [
+    ".venv",
+    ".data",
+    "__pycache__",
+    "migrations/versions",
+]
+
+[tool.ruff.lint]
+# PRD §15: unused imports, undefined names, and common correctness bugs.
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes (unused imports, undefined names)
+    "W",   # pycodestyle warnings
+    "I",   # isort
+    "B",   # bugbear
+    "UP",  # pyupgrade
+    "C4",  # comprehensions
+]
+ignore = [
+    "E501",   # line length handled by formatter
+    "B008",   # function calls in defaults (Streamlit idioms)
+    "UP042",  # str+Enum kept for compatibility (StrEnum changes str() output)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]

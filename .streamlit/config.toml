@@ -1,0 +1,22 @@
+# ParhoAI — Streamlit theme & server settings (PRD §11.1)
+[theme]
+base = "light"
+primaryColor = "#4F46E5"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0F172A"
+borderColor = "#E2E8F0"
+font = "sans serif"
+
+[server]
+headless = true
+maxUploadSize = 10          # MB — mirrors MAX_UPLOAD_MB (PRD FR-DOC-2)
+enableXsrfProtection = true
+enableCORS = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "minimal"   # never expose stack traces to users (SEC-10)
