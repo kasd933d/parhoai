@@ -1,0 +1,121 @@
+"""Retry with exponential backoff + jitter for transient AI failures (PRD §13.10).
+
+Retry on: timeout, connection errors, HTTP 429, 500/503.
+Backoff: 1 s → 2 s → 4 s (max 3 attempts), honouring ``Retry-After`` when the
+provider supplies it. Never logs payloads or keys.
+"""
+
+from __future__ import annotations
+
+import random
+import time
+from collections.abc import Callable
+from typing import TypeVar
+
+from app.core.errors import (
+    AIQuotaExceededError,
+    AIRateLimitedError,
+    AIUnavailableError,
+)
+from app.core.logging import get_logger
+
+log = get_logger(__name__)
+
+T = TypeVar("T")
+
+#: Max attempts including the first (PRD: max 3).
+MAX_ATTEMPTS = 3
+BASE_DELAY_SECONDS = 1.0
+MAX_DELAY_SECONDS = 8.0
+#: Calls that should never be retried (permanent client errors).
+_FATAL_STATUS_CODES = {400, 401, 403, 404}
+
+
+class TransientAIError(Exception):
+    """Wrapper marking an error as retryable, optionally with Retry-After."""
+
+    def __init__(self, message: str = "", *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class PermanentAIError(Exception):
+    """Non-retryable provider error (bad request, auth, quota)."""
+
+
+def _classify(exc: Exception) -> Exception:
+    """Map provider exceptions to ParhoAI user-facing errors."""
+    # google-genai / httpx style attributes, kept duck-typed to avoid imports.
+    status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if isinstance(status, int):
+        if status == 429:
+            retry_after = None
+            headers = getattr(exc, "headers", None)
+            if headers:
+                raw = headers.get("retry-after") or headers.get("Retry-After")
+                try:
+                    retry_after = float(raw) if raw else None
+                except (TypeError, ValueError):
+                    retry_after = None
+            # Body mentioning quota = daily limit, otherwise "busy".
+            body = str(getattr(exc, "message", "")) or str(exc)
+            if "quota" in body.lower() and "rate" not in body.lower():
+                return AIQuotaExceededError()
+            err = AIRateLimitedError()
+            err.retry_after = retry_after  # type: ignore[attr-defined]
+            return err
+        if status in _FATAL_STATUS_CODES:
+            return PermanentAIError(str(exc))
+        if status >= 500:
+            return TransientAIError(str(exc))
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        return TransientAIError(str(exc))
+    # httpx-style timeouts
+    if exc.__class__.__name__ in ("TimeoutException", "ConnectError", "ReadTimeout", "WriteTimeout"):
+        return TransientAIError(str(exc))
+    return exc  # unknown → treated as permanent
+
+
+def call_with_retry(
+    fn: Callable[[], T],
+    *,
+    what: str = "ai call",
+    max_attempts: int = MAX_ATTEMPTS,
+    sleep: Callable[[float], None] = time.sleep,
+) -> T:
+    """Run ``fn`` with backoff; raise a safe ParhoAI error when exhausted.
+
+    Raises:
+        AIRateLimitedError / AIUnavailableError: after retries are exhausted
+            or on a permanent provider failure.
+    """
+    last_error: Exception | None = None
+    for attempt in range(max_attempts):
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001 - classified below
+            classified = _classify(exc)
+            if isinstance(classified, (AIRateLimitedError, AIQuotaExceededError)):
+                # Rate limits: respect Retry-After once, then surface to the user.
+                retry_after = getattr(classified, "retry_after", None)
+                if attempt < max_attempts - 1 and retry_after:
+                    sleep(min(float(retry_after), MAX_DELAY_SECONDS))
+                    last_error = classified
+                    continue
+                log.warning("%s rate limited (attempt %d)", what, attempt + 1)
+                raise classified from exc
+            if isinstance(classified, PermanentAIError):
+                log.warning("%s permanent failure: %s", what, type(exc).__name__)
+                raise AIUnavailableError() from exc
+            if not isinstance(classified, TransientAIError):
+                # Unknown exception type: do not retry (avoid hiding bugs).
+                log.warning("%s failed with %s", what, type(exc).__name__)
+                raise AIUnavailableError() from exc
+            last_error = classified
+            if attempt < max_attempts - 1:
+                delay = min(BASE_DELAY_SECONDS * (2**attempt), MAX_DELAY_SECONDS)
+                delay += random.uniform(0, 0.25)  # jitter
+                log.warning("%s transient failure, retrying in %.1fs", what, delay)
+                sleep(delay)
+    log.warning("%s exhausted retries", what)
+    raise AIUnavailableError() from last_error
