@@ -1,0 +1,365 @@
+"""AppTest smoke tests for the Streamlit UI (PRD §18.5, M8).
+
+These run the real `app/main.py` and each page against the in-memory test DB
+with fake providers — no network, no real API key.
+"""
+
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from app.services import auth_service
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+MAIN = str(PROJECT_ROOT / "app" / "main.py")
+PAGES_DIR = PROJECT_ROOT / "app" / "pages"
+
+PASSWORD = "Study2026"
+
+
+@pytest.fixture()
+def at() -> AppTest:
+    """A fresh AppTest bound to app/main.py with a clean session."""
+    test = AppTest.from_file(MAIN, default_timeout=30)
+    test.run()
+    assert not test.exception, f"app crashed on load: {[str(e.value) for e in test.exception]}"
+    return test
+
+
+@pytest.fixture()
+def authed(at: AppTest) -> AppTest:
+    """Log a real user in by writing the session-state keys the app reads."""
+    user = auth_service.register(f"ui{uuid.uuid4().hex[:8]}@test.com", PASSWORD)
+    at.session_state["user_id"] = str(user.id)
+    at.session_state["user_email"] = user.email
+    at.run()
+    assert not at.exception, f"app crashed when authenticated: {[str(e.value) for e in at.exception]}"
+    return at
+
+
+def _labels(at: AppTest) -> list[str]:
+    return [b.label for b in at.button]
+
+
+def _text(at: AppTest) -> str:
+    """Concatenate every text-bearing element AppTest exposes."""
+    parts: list[str] = []
+    for name in ("markdown", "title", "header", "subheader", "caption", "text",
+                 "warning", "info", "error", "code", "exception", "metric"):
+        try:
+            block = getattr(at, name)
+        except Exception:  # noqa: BLE001 - element type absent in this Streamlit version
+            continue
+        try:
+            parts.extend(str(getattr(el, "value", el)) for el in block)
+        except Exception:  # noqa: BLE001
+            continue
+    return " ".join(parts)
+
+
+# --------------------------------------------------------------------------- #
+# Auth gate (PRD §10.1)
+# --------------------------------------------------------------------------- #
+def test_landing_renders_login_and_register(at: AppTest) -> None:
+    """Logged-out visitors get the landing page with both auth actions."""
+    labels = _labels(at)
+    assert "Log in" in labels
+    assert "Create account" in labels
+
+
+def test_landing_has_no_app_pages(at: AppTest) -> None:
+    """No protected page content leaks before login (PRD §10.1)."""
+    text = _text(at)
+    assert "No document selected" not in text
+    assert "Quiz Generator" not in text
+
+
+def test_register_form_creates_session(at: AppTest) -> None:
+    """Submitting the register form authenticates the session."""
+    email = f"reg{uuid.uuid4().hex[:8]}@test.com"
+    # Inputs 0-1 belong to the "Log in" tab, 2-4 to the "Register" tab.
+    at.text_input[2].set_value(email)
+    at.text_input[3].set_value(PASSWORD)
+    at.text_input[4].set_value(PASSWORD)
+    at.button[button_index(at, "Create account")].click()
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state["user_id"] is not None
+    assert at.session_state["user_email"] == email
+
+
+def button_index(at: AppTest, label: str) -> int:
+    """Index of the button carrying `label` (raises if missing)."""
+    for i, b in enumerate(at.button):
+        if b.label == label:
+            return i
+    raise AssertionError(f"no button labelled {label!r} in {[b.label for b in at.button]}")
+
+
+# --------------------------------------------------------------------------- #
+# Authenticated pages render without exceptions (PRD §18.5 manual QA)
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "page",
+    ["1_Dashboard.py", "2_Documents.py", "3_Chat.py", "4_Summaries.py",
+     "5_Quizzes.py", "6_Study_Mode.py", "7_Settings.py"],
+)
+def test_page_renders_when_logged_in(authed: AppTest, page: str) -> None:
+    """Each protected page renders for an authenticated user with no document."""
+    test = AppTest.from_file(str(PAGES_DIR / page), default_timeout=30)
+    test.session_state["user_id"] = authed.session_state["user_id"]
+    test.session_state["user_email"] = authed.session_state["user_email"]
+    test.run()
+    assert not test.exception, f"{page} raised: {[str(e.value) for e in test.exception]}"
+
+
+def test_page_stops_when_logged_out(at: AppTest) -> None:
+    """A protected page refuses to render without a session (FR-AUTH-6)."""
+    test = AppTest.from_file(str(PAGES_DIR / "3_Chat.py"), default_timeout=30)
+    test.run()
+    assert not test.exception
+    text = _text(test)
+    assert "Please log in to continue." in text
+
+
+# --------------------------------------------------------------------------- #
+# Sidebar (PRD §11.2)
+# --------------------------------------------------------------------------- #
+def test_authenticated_sidebar_offers_logout(authed: AppTest) -> None:
+    """Sidebar shows the account footer and a Logout control (PRD §11.2)."""
+    labels = [b.label for b in authed.sidebar.button]
+    assert "Logout" in labels
+
+
+def test_dashboard_shows_stats(authed: AppTest) -> None:
+    """Dashboard renders its stat tiles once the account has a document (M6)."""
+    from app.db.engine import session_scope
+    from app.db.models import Document
+    from app.db.repositories import documents as docs_repo
+
+    user_id = authed.session_state["user_id"]
+    with session_scope() as session:
+        docs_repo.create(
+            session,
+            Document(
+                user_id=uuid.UUID(str(user_id)),
+                filename="notes.pdf",
+                file_hash="a" * 64,
+                size_bytes=1024,
+                page_count=3,
+                char_count=600,
+                status="ready",
+            ),
+        )
+    authed.run()
+    assert not authed.exception, [str(e.value) for e in authed.exception]
+    text = _text(authed)
+    assert "Quizzes taken" in text
+    assert "Average score" in text
+    assert "Documents" in text
+
+
+# --------------------------------------------------------------------------- #
+# Auth validation paths (FR-AUTH-1, FR-AUTH-4 — §17 inline errors)
+# --------------------------------------------------------------------------- #
+def test_login_wrong_password_shows_generic_error(at: AppTest) -> None:
+    """Wrong password → the generic FR-AUTH-4 error, session stays logged out."""
+    user = auth_service.register(f"bad{uuid.uuid4().hex[:6]}@test.com", PASSWORD)
+    at.text_input[0].set_value(user.email)
+    at.text_input[1].set_value("WrongPassword1")
+    at.button[button_index(at, "Log in")].click()
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state.to_dict().get("user_id") is None
+    assert "Invalid email or password" in _text(at)
+
+
+def test_login_form_authenticates_existing_user(at: AppTest) -> None:
+    """Correct credentials on the landing form log the user in (FR-AUTH-5)."""
+    user = auth_service.register(f"ok{uuid.uuid4().hex[:6]}@test.com", PASSWORD)
+    at.text_input[0].set_value(user.email)
+    at.text_input[1].set_value(PASSWORD)
+    at.button[button_index(at, "Log in")].click()
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state.to_dict().get("user_id") == str(user.id)
+    assert at.session_state.to_dict().get("user_email") == user.email
+
+
+def test_register_password_mismatch_shows_inline_error(at: AppTest) -> None:
+    """Mismatched confirm password → inline error, no account created (FR-AUTH-1)."""
+    at.text_input[2].set_value(f"mm{uuid.uuid4().hex[:6]}@test.com")
+    at.text_input[3].set_value(PASSWORD)
+    at.text_input[4].set_value("DifferentPass1")
+    at.button[button_index(at, "Create account")].click()
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state.to_dict().get("user_id") is None
+    assert "Passwords do not match." in _text(at)
+
+
+# --------------------------------------------------------------------------- #
+# Pages with a ready document (M8 flows — no AI is called on render)
+# --------------------------------------------------------------------------- #
+def _ready_document(user_id: uuid.UUID) -> uuid.UUID:
+    """Insert a ready document row directly (upload/AI covered in integration)."""
+    from app.db.engine import session_scope
+    from app.db.models import Document
+    from app.db.repositories import documents as docs_repo
+
+    with session_scope() as session:
+        doc = docs_repo.create(
+            session,
+            Document(
+                user_id=user_id,
+                filename="notes.pdf",
+                file_hash=uuid.uuid4().hex * 2,
+                size_bytes=1024,
+                page_count=3,
+                char_count=600,
+                status="ready",
+            ),
+        )
+        return doc.id
+
+
+def _seed_topics(document_id: uuid.UUID) -> None:
+    """Cache two topics so topic-aware pages skip their AI generation path."""
+    from app.db.engine import session_scope
+    from app.db.models import Topic
+    from app.db.repositories import quiz as quiz_repo
+
+    with session_scope() as session:
+        quiz_repo.replace_topics(
+            session,
+            document_id,
+            [
+                Topic(document_id=document_id, name="Photosynthesis",
+                      page_start=1, page_end=2, importance=5),
+                Topic(document_id=document_id, name="Cell structure",
+                      page_start=2, page_end=3, importance=4),
+            ],
+        )
+
+
+def _run_page(page: str, authed: AppTest, active_doc: uuid.UUID | None = None) -> AppTest:
+    """Run one page file with the authenticated session (± active document)."""
+    test = AppTest.from_file(str(PAGES_DIR / page), default_timeout=30)
+    test.session_state["user_id"] = authed.session_state["user_id"]
+    test.session_state["user_email"] = authed.session_state["user_email"]
+    if active_doc is not None:
+        test.session_state["active_document_id"] = str(active_doc)
+    test.run()
+    assert not test.exception, f"{page} raised: {[str(e.value) for e in test.exception]}"
+    return test
+
+
+def test_documents_page_lists_ready_document(authed: AppTest) -> None:
+    """Document card shows name, badge and its action buttons (PRD §11.3 C)."""
+    _ready_document(uuid.UUID(str(authed.session_state["user_id"])))
+    test = _run_page("2_Documents.py", authed)
+    text = _text(test)
+    assert "1 document(s)" in text
+    assert "notes.pdf" in text
+    assert "Ready" in text
+    labels = [b.label for b in test.button]
+    assert "Open" in labels
+    assert "Set active" in labels
+    assert "🗑 Delete" in labels
+
+
+def test_documents_page_set_active_selects_document(authed: AppTest) -> None:
+    """Clicking 'Set active' stores the selection for every other page."""
+    doc_id = _ready_document(uuid.UUID(str(authed.session_state["user_id"])))
+    test = _run_page("2_Documents.py", authed)
+    test.button[button_index(test, "Set active")].click()
+    test.run()
+    assert not test.exception, [str(e.value) for e in test.exception]
+    assert test.session_state["active_document_id"] == str(doc_id)
+
+
+def test_sidebar_offers_active_document_selector(authed: AppTest) -> None:
+    """Sidebar carries the active-document selector (PRD §11.2)."""
+    _ready_document(uuid.UUID(str(authed.session_state["user_id"])))
+    authed.run()
+    assert not authed.exception, [str(e.value) for e in authed.exception]
+    selectors = [s for s in authed.sidebar.selectbox if s.label == "Active document"]
+    assert selectors, "sidebar must offer the active-document selector (PRD §11.2)"
+    assert "notes.pdf" in selectors[0].options
+
+
+def test_chat_page_serves_static_suggestions_without_ai(authed: AppTest) -> None:
+    """Chat with a fresh doc renders and falls back to static suggestions."""
+    doc_id = _ready_document(uuid.UUID(str(authed.session_state["user_id"])))
+    test = _run_page("3_Chat.py", authed, doc_id)
+    text = _text(test)
+    assert "notes.pdf" in text
+    assert "Ask anything about your document" in text
+    labels = [b.label for b in test.button]
+    assert "Summarize this document" in labels
+    assert "🗑 Clear chat" in labels
+
+
+def test_summaries_page_offers_generation_controls(authed: AppTest) -> None:
+    """Summaries page exposes mode/length/language + Generate (FR-SUM-1..4)."""
+    doc_id = _ready_document(uuid.UUID(str(authed.session_state["user_id"])))
+    test = _run_page("4_Summaries.py", authed, doc_id)
+    labels = [b.label for b in test.button]
+    assert "✨ Generate" in labels
+    assert "🔁 Regenerate (bypass cache)" in labels
+    assert "Pick a mode" in _text(test)
+    keys = {s.key for s in test.selectbox}
+    assert {"sum_mode", "sum_length", "sum_lang"} <= keys
+
+
+def test_quizzes_page_offers_topic_focus(authed: AppTest) -> None:
+    """Quizzes setup lists cached topics as focus options (FR-QUIZ-1)."""
+    uid = uuid.UUID(str(authed.session_state["user_id"]))
+    doc_id = _ready_document(uid)
+    _seed_topics(doc_id)
+    test = _run_page("5_Quizzes.py", authed, doc_id)
+    text = _text(test)
+    assert "Quiz setup" in text
+    assert "No attempts yet" in text
+    focus = next(s for s in test.selectbox if s.key == "quiz_topic")
+    assert "Photosynthesis" in focus.options
+    assert "🎲 Generate quiz" in [b.label for b in test.button]
+
+
+def test_study_mode_renders_readiness_and_topics(authed: AppTest) -> None:
+    """Study Mode shows readiness ring + topic grid from cached topics (FR-STUDY-1)."""
+    uid = uuid.UUID(str(authed.session_state["user_id"]))
+    doc_id = _ready_document(uid)
+    _seed_topics(doc_id)
+    test = _run_page("6_Study_Mode.py", authed, doc_id)
+    text = _text(test)
+    assert "Document readiness" in text
+    assert "Suggested next topic" in text
+    assert "Photosynthesis" in text
+    labels = [b.label for b in test.button]
+    assert "▶️ Start" in labels
+    assert "Explain" in labels
+    assert "Revision Q&A" in labels
+    assert "Practice quiz" in labels
+
+
+def test_settings_save_preferences_persists(authed: AppTest) -> None:
+    """Save preferences writes theme/language/difficulty to the DB (PRD §8.8)."""
+    from app.db.engine import session_scope
+    from app.db.repositories import users as users_repo
+
+    uid = uuid.UUID(str(authed.session_state["user_id"]))
+    test = _run_page("7_Settings.py", authed)
+    theme = next(s for s in test.selectbox if s.key == "set_theme")
+    theme.select("dark")
+    next(b for b in test.button if b.key == "save_prefs").click()
+    test.run()
+    assert not test.exception, [str(e.value) for e in test.exception]
+    with session_scope() as session:
+        saved = users_repo.get_settings(session, uid)
+    assert saved is not None
+    assert saved.theme == "dark"

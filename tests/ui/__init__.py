@@ -1,0 +1,1 @@
+"""UI (AppTest) tests package."""
