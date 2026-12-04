@@ -116,3 +116,53 @@ def test_delete_account_removes_user() -> None:
     auth_service.delete_account(user.id)
     with session_scope() as s:
         assert users_repo.get_by_id(s, user.id) is None
+
+
+def test_delete_account_removes_owned_data() -> None:
+    """PRD §8.8/§17: deleting an account removes documents and chats too.
+
+    The FKs rely on ``PRAGMA foreign_keys=ON`` (set in ``db/engine.py``);
+    without it SQLite would silently leave orphaned user data behind.
+    """
+    import uuid
+
+    from sqlalchemy import func, select
+
+    from app.db.models import ChatSession, Document, Message
+    from app.db.repositories import documents as docs_repo
+
+    user = _register("cascade@example.com")
+    with session_scope() as s:
+        doc = docs_repo.create(
+            s,
+            Document(
+                user_id=user.id,
+                filename="notes.pdf",
+                file_hash=uuid.uuid4().hex * 2,
+                size_bytes=1024,
+                page_count=3,
+                char_count=600,
+                status="ready",
+            ),
+        )
+        chat = ChatSession(user_id=user.id, document_id=doc.id, title="t")
+        s.add(chat)
+        s.flush()
+        s.add(Message(session_id=chat.id, role="user", content="hi"))
+
+    auth_service.delete_account(user.id)
+
+    with session_scope() as s:
+        def count(model) -> int:  # noqa: ANN001
+            return s.execute(
+                select(func.count()).select_from(model).where(model.user_id == user.id)
+            ).scalar()
+
+        assert count(Document) == 0, "documents must cascade with the account"
+        assert count(ChatSession) == 0, "chat sessions must cascade with the account"
+        assert users_repo.get_by_id(s, user.id) is None
+        # Messages hang off chat_sessions (one level deeper) — also gone.
+        orphans = s.execute(
+            select(func.count()).select_from(Message)
+        ).scalar()
+        assert orphans == 0

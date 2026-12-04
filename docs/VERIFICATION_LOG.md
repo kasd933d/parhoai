@@ -115,3 +115,20 @@ Streamlit UI: a 3-page fixture PDF ran validating → extracting → validating 
 done by counting image XObjects (`app/pdf/extractor.py`) rather than trusting text
 extraction — see `validate_text_presence`. Line-wrapped text arrives with hard newlines,
 handled by `normalize_whitespace`.
+
+---
+
+## §18.5 manual QA status (3 Dec 2026)
+
+**Offline subset: ✅ passed** — full row-by-row log with evidence in
+[`DEVELOPMENT_PROGRESS.md` §4](DEVELOPMENT_PROGRESS.md) ("PRD §18.5 manual QA").
+Covered: fresh register, 150-page PDF, size caps (1 MB cap + exact-10 MB boundary),
+delete document, chat/summaries/quiz/study error paths with verbatim §17 messages,
+settings save (DB-verified), delete account (+ cascade test), mobile viewport
+(390 px × 6 pages, no overflow), API-key-removed rows. Two bugs found and fixed
+(#13 retry/DB-failure, #14 empty assistant bubble).
+
+**Live rows: ⏳ pending `GOOGLE_API_KEY`** — chat EN/Simple EN/Roman Urdu, follow-up and
+not-found questions, summaries in all modes, quiz difficulties + results, study-mode
+explanations, internet-disabled timing. This blocks **V5** (Roman Urdu quality eval) and
+**V10** (retrieval threshold tuning), which need real model output.

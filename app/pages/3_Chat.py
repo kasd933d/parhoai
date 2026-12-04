@@ -164,29 +164,33 @@ def main() -> None:
         st.markdown(question)
 
     try:
-        with st.chat_message("assistant"):
-            with st.spinner("Reading your document…"):
-                answer = chat_service.ask(user_id, chat_session.id, question, style)
-            st.markdown(answer.text)
-            if answer.found and answer.sources:
-                with st.expander("📖 Sources"):
-                    for src in answer.sources:
-                        st.markdown(f"**p. {src.page}** — {src.snippet}")
-            elif not answer.found:
-                st.caption("ℹ️ Not found in your document — ParhoAI won't guess.")
+        with st.spinner("Reading your document…"):
+            answer = chat_service.ask(user_id, chat_session.id, question, style)
     except ParhoError as exc:
         # FR-CHAT-8: failed generations are never saved as assistant messages.
         st.error(exc.user_message)
         if "busy" in exc.user_message.lower() or "reach" in exc.user_message.lower():
             if st.button("Retry", key="chat_retry"):
                 st.rerun()
+        return
     except Exception:  # noqa: BLE001
         from app.core.logging import new_correlation_id
 
         ref = new_correlation_id()
         st.error(f"Unexpected error (ref: {ref}). Please try again.")
-    else:
-        st.rerun()  # reload history so the persisted exchange renders uniformly
+        return
+
+    # The assistant bubble opens only once there is a real answer to show —
+    # a failed ask must not leave an empty container behind (§17/§18.5 QA).
+    with st.chat_message("assistant"):
+        st.markdown(answer.text)
+        if answer.found and answer.sources:
+            with st.expander("📖 Sources"):
+                for src in answer.sources:
+                    st.markdown(f"**p. {src.page}** — {src.snippet}")
+        elif not answer.found:
+            st.caption("ℹ️ Not found in your document — ParhoAI won't guess.")
+    st.rerun()  # reload history so the persisted exchange renders uniformly
 
 
 main()

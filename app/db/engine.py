@@ -11,9 +11,14 @@ from contextlib import contextmanager
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
+from app.core.errors import DatabaseError
+from app.core.logging import get_logger
+
+log = get_logger(__name__)
 
 _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
@@ -69,11 +74,18 @@ def session_scope() -> Iterator[Session]:
     """Provide a transactional session; commits on success, rolls back on error.
 
     Services use this so a failed write never leaves partial data (PRD §17).
+    Storage failures are converted to :class:`DatabaseError` (§17 "DB failure"
+    row): the trace is logged server-side (SEC-10) and the caller sees only
+    the safe user message.
     """
     session = get_session_factory()()
     try:
         yield session
         session.commit()
+    except SQLAlchemyError as exc:
+        session.rollback()
+        log.error("database failure: %s", type(exc).__name__, exc_info=True)
+        raise DatabaseError() from exc
     except Exception:
         session.rollback()
         raise

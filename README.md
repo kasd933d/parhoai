@@ -88,30 +88,37 @@ code — override them there if Google retires a model.
   stored embeddings, and every answer carries `page` + `quote` so it can be verified.
 - **Auth is session-scoped** — every repository query is `user_id`-scoped; passwords are
   bcrypt-hashed; session state is per browser session.
-- **Providers are interchangeable** — a `LocalEmbedder` (hash-based) and a `FakeLLM`
-  exist for offline tests; production wiring picks the real Gemini provider from config.
+- **Providers are interchangeable** — a `LocalEmbedder` (optional, sentence-transformers for
+  fully offline dev) and a `FakeLLM`/`FakeEmbedder` exist for offline tests; production wiring
+  picks the real Gemini provider from config.
 
 ## Security considerations
 
 - Passwords hashed with bcrypt (cost factor 12); no plaintext credentials stored.
 - Every SQL query filters by `user_id` (enforced in repositories).
 - API keys only via environment variables; nothing secret is committed.
-- Account deletion requires re-entering the password and is audited.
-- PDF uploads are size-limited (20 MB) and rejected if they are not valid PDFs.
-- Rate limiting guards the AI endpoints (per user, per hour).
+- Account deletion is two-step: a typed `DELETE` confirmation (button stays disabled until the
+  exact word is entered) and everything the user owns is removed (FK cascade, verified by test).
+- PDF uploads are size-limited (10 MB, checked before the file is read) and rejected if they are
+  not valid PDFs (magic bytes, not just the extension).
+- AI usage is rate-limited per user (20 calls / 10 min and 100 / day, PRD §13.10).
 
 ## Testing status
 
-**All tests passing: `155 passed, 4 skipped (live)` (2 Dec 2026) · `ruff` clean · 74% coverage.**
+**All tests passing: `173 passed, 4 deselected (live)` (3 Dec 2026) · `ruff` clean · 76.30% coverage.**
 
-- **Unit tests** (10 files): config validation, DB models, security, auth service, PDF
-  extraction/cleaning, chunker, citations, retriever, quiz validation, mastery math.
-- **Integration tests** (3 files): full upload → chunk → embed → retrieve → cite flow, quiz
-  generation → validation → scoring, and summaries/topics (cache, force-regenerate, map-reduce)
-  — all running the real services against an in-memory database with fake providers.
-- **UI tests** (`tests/ui/`, Streamlit AppTest, 24 cases): the auth gate, register/login and
+- **Unit tests** (10 files): config validation, DB models, security, auth service (incl. account
+  cascade), PDF extraction/cleaning (incl. the exact-10 MB boundary), chunker, citations,
+  retriever, quiz validation, mastery math.
+- **Integration tests** (4 files): full upload → chunk → embed → retrieve → cite flow, quiz
+  generation → validation → scoring, summaries/topics (cache, force-regenerate, map-reduce), and
+  the PRD §17 fault-injection suite (`test_error_paths.py`, 15 cases asserting every verbatim
+  error message) — all running the real services against an in-memory database with fake
+  providers.
+- **UI tests** (`tests/ui/`, Streamlit AppTest, 25 cases): the auth gate, register/login and
   their validation errors, all 7 pages with and without an active document, the sidebar
-  document selector, and saving preferences — running the real `app/main.py`.
+  document selector, saving preferences, and the failed-ask error bubble — running the real
+  `app/main.py`.
 - **Live AI tests** (`tests/live/`, 4 cases): grounded citations ⊆ document pages, the
   not-found gate with real embeddings, Roman Urdu with no Urdu-script characters, and quiz
   JSON validity ≥ 90 % over 10 generations. Skipped unless `RUN_LIVE=1` **and** a key is
@@ -121,13 +128,14 @@ code — override them there if Google retires a model.
   ```
 - **Run:**
   ```powershell
-  .\.venv\Scripts\python.exe -m pytest tests/ -q                    # 155 passed, 4 skipped
+  .\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70
+                                                       # 173 passed, 4 deselected, 76.30%
   .\.venv\Scripts\python.exe -m ruff check app tests scripts migrations   # All checks passed
   .\.venv\Scripts\python.exe -m pip_audit                            # No known vulnerabilities
   ```
-- **Browser smoke test** (29 Nov 2026): register → login → sidebar nav → PDF upload with stage
-  progress → graceful "AI provider is not configured" failure → all 7 pages → save preferences →
-  logout. Details in `docs/DEVELOPMENT_PROGRESS.md` §4.
+- **Manual QA** (PRD §18.5): browser smoke test (29 Nov 2026) + full offline subset
+  (3 Dec 2026) — 150-page upload, size caps, delete document/account, all error paths,
+  settings save, mobile viewport (390 px). Details in `docs/DEVELOPMENT_PROGRESS.md` §4.
 
 ## Continuous integration
 

@@ -117,6 +117,13 @@ class EmbeddingError(ParhoError):
     code = "embedding_error"
 
 
+class DatabaseError(ParhoError):
+    """Storage-layer failure (§17 "DB failure" row): rollback + safe message."""
+
+    user_message = "Something went wrong saving your data. Please try again."
+    code = "database_error"
+
+
 # --------------------------------------------------------------------------- #
 # Generic lookups & AI (PRD §15, §17)
 # --------------------------------------------------------------------------- #

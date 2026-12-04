@@ -304,6 +304,47 @@ def test_chat_page_serves_static_suggestions_without_ai(authed: AppTest) -> None
     assert "🗑 Clear chat" in labels
 
 
+def test_chat_failed_ask_shows_error_without_empty_bubble(
+    authed: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """§17/FR-CHAT-8: a failed ask shows the safe error, no empty assistant bubble.
+
+    Regression (QA bug): the assistant ``st.chat_message`` used to open before
+    ``ask()``, so an AI failure left an empty container on the page.
+    """
+    from app.core.errors import AIUnavailableError
+
+    user_id = uuid.UUID(str(authed.session_state["user_id"]))
+    doc_id = _ready_document(user_id)
+
+    class _FailingEmbedder:
+        name = "fake"
+        dimensions = 8
+
+        def embed_query(self, text: str) -> list[float]:  # noqa: ARG002
+            raise AIUnavailableError()
+
+        def embed_documents(self, texts: list[str]) -> list[list[float]]:  # noqa: ARG002
+            raise AIUnavailableError()
+
+    monkeypatch.setattr(
+        "app.services.chat_service.get_embedder", lambda: _FailingEmbedder()
+    )
+
+    test = _run_page("3_Chat.py", authed, doc_id)
+    test.chat_input[0].set_value("What is photosynthesis?")
+    test.run()
+    assert not test.exception, [str(e.value) for e in test.exception]
+    # The verbatim §17 message reaches the user…
+    assert "Couldn't reach the AI service. Check your connection and try again." in _text(test)
+    # …and no empty assistant container is left behind.
+    empty = [
+        m for m in test.chat_message
+        if m.name == "assistant" and not m.children
+    ]
+    assert not empty, "a failed ask must not render an empty assistant bubble"
+
+
 def test_summaries_page_offers_generation_controls(authed: AppTest) -> None:
     """Summaries page exposes mode/length/language + Generate (FR-SUM-1..4)."""
     doc_id = _ready_document(uuid.UUID(str(authed.session_state["user_id"])))

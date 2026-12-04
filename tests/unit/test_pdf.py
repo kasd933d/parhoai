@@ -83,6 +83,13 @@ def test_reject_oversize() -> None:
     assert "10 MB" in exc.value.user_message
 
 
+def test_oversize_boundary() -> None:
+    """§18.5: exactly 10 MB is accepted; one byte more is rejected."""
+    validate_size(10 * 1024 * 1024)
+    with pytest.raises(FileTooLargeError):
+        validate_size(10 * 1024 * 1024 + 1)
+
+
 def test_page_count_limit() -> None:
     validate_page_count(150)  # at the limit: OK
     with pytest.raises(TooManyPagesError) as exc:

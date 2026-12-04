@@ -16,6 +16,8 @@ from app.core.errors import (
     AIQuotaExceededError,
     AIRateLimitedError,
     AIUnavailableError,
+    EmptyAIResponseError,
+    ParhoError,
 )
 from app.core.logging import get_logger
 
@@ -86,13 +88,27 @@ def call_with_retry(
     """Run ``fn`` with backoff; raise a safe ParhoAI error when exhausted.
 
     Raises:
-        AIRateLimitedError / AIUnavailableError: after retries are exhausted
-            or on a permanent provider failure.
+        AIRateLimitedError / AIQuotaExceededError / AIUnavailableError: after
+            retries are exhausted or on a permanent provider failure.
+        EmptyAIResponseError / ProviderNotConfiguredError: re-raised unchanged
+            so their §17 user messages are never hidden behind a generic one.
     """
     last_error: Exception | None = None
+    empty_retries = 0
     for attempt in range(max_attempts):
         try:
             return fn()
+        except ParhoError as exc:
+            # Errors that already carry a safe §17 user message keep it —
+            # never re-wrap (a wrapped ProviderNotConfiguredError would tell
+            # the owner "couldn't reach the AI service" instead of naming the
+            # missing configuration).
+            if isinstance(exc, EmptyAIResponseError) and empty_retries < 1:
+                # §17 recovery for empty responses: auto-retry once.
+                empty_retries += 1
+                log.warning("%s empty response, retrying once", what)
+                continue
+            raise
         except Exception as exc:  # noqa: BLE001 - classified below
             classified = _classify(exc)
             if isinstance(classified, (AIRateLimitedError, AIQuotaExceededError)):

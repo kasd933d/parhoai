@@ -1,6 +1,6 @@
 # Development Progress — ParhoAI
 
-**Last updated:** 2 Dec 2026 · **Current phase:** Phase 9 (M9 hardening) — 155 tests green, coverage 74%, CI workflow added
+**Last updated:** 3 Dec 2026 · **Current phase:** Phase 9 (M9 hardening) — 173 tests green, coverage 76.30%, §18.5 manual QA (offline subset) passed
 
 ## 1. Milestones
 
@@ -17,7 +17,7 @@ Numbering follows PRD §22 exactly.
 | M6 | Quiz generator | ✅ Built | `services/quiz_service.py`, `pages/5_Quizzes.py`, `tests/integration/test_quiz_flow.py`, `tests/unit/test_quiz_validation.py` |
 | M7 | Explanation mode + Study Mode | ✅ Built | `services/study_service.py`, `services/explain_service.py`, `pages/6_Study_Mode.py`, `tests/unit/test_mastery.py` |
 | M8 | Dashboard, Settings, UI polish | ✅ Done | 24 AppTest cases (`tests/ui/test_pages.py`) cover the auth gate, all 7 pages, sidebar and validation paths; manual browser sweep passed 29 Nov; **screenshots still pending** (needs live UI pass) |
-| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **74 %** ✅; live-test suite `tests/live/` ✅ (gated); manual secret scan clean ✅. **Still to do:** live AI runs (needs key), Postgres check, deploy, demo assets |
+| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **76.30 %** ✅; live-test suite `tests/live/` ✅ (gated); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4)**. **Still to do:** live AI rows of §18.5 (needs key), Postgres check, deploy, demo assets, screenshots |
 | M10 | [Stretch] BM25/MMR/persistent login/streaming | ⬜ Not started | Only if time remains (PRD §22) |
 
 ## 2. Decisions
@@ -101,6 +101,26 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D14). Summary:
     `uses_pages_directory = False`, i.e. exactly the state the real server settles in. Renaming
     `app/pages/` was rejected — PRD §19 mandates that path.
 
+### M9 error-path audit (2–3 Dec 2026) — found by writing the §16/§17 fault-injection tests
+
+13. **Retry wrapper re-wrapped already-mapped errors, and the §17 "DB failure" row had no
+    exception behind it**: `call_with_retry` caught and retried `ParhoError`s that were already
+    user-facing (e.g. `ProviderNotConfiguredError` would burn 3 attempts before surfacing), and
+    `EmptyAIResponseError` never got PRD §13.10's "auto-retry once". Meanwhile `session_scope`
+    let raw `SQLAlchemyError` escape, so a DB failure surfaced as the §17 catch-all
+    "Unexpected error (ref: …)" instead of the required
+    **"Something went wrong saving your data. Please try again."** Fixes: `app/ai/retry.py`
+    (ParhoError passthrough + one empty-response retry), `app/core/errors.py`
+    (`DatabaseError(ParhoError)` with the verbatim message), `app/db/engine.py`
+    (convert `SQLAlchemyError` → `DatabaseError`, rollback + `log.error(..., exc_info=True)`).
+    Covered by the new `tests/integration/test_error_paths.py` (15 tests).
+14. **Empty assistant bubble on a failed chat ask** (found by §18.5 browser QA on 3 Dec 2026):
+    `3_Chat.py` opened the `st.chat_message("assistant")` container *before* calling `ask()`,
+    so any AI failure (no key, timeout, quota) left an empty assistant bubble above the error
+    alert. Fix: the bubble opens only after a successful `ask()`; failures `return` after
+    `st.error`. Regression test: `tests/ui/test_pages.py::test_chat_failed_ask_shows_error_without_empty_bubble`
+    — verified **failing** on the old code (stash check) and passing with the fix.
+
 ### Verification without the venv (system Python)
 - `python -m compileall app tests scripts migrations` → exit 0.
 - `ruff check app tests scripts migrations` → All checks passed.
@@ -123,6 +143,14 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D14). Summary:
 | `.\.venv\Scripts\python.exe scripts/init_db.py` | `OK: database tables created.` (exit 0) |
 | `.\.venv\Scripts\python.exe -m compileall app tests scripts migrations` | exit 0 |
 
+**M9 hardening run (3 Dec 2026, after error-path audit + §18.5 QA fixes):**
+
+| Command | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` | **173 passed, 4 deselected**, total coverage **76.30 %** (CI gate 70 %, exit 0) |
+| `.\.venv\Scripts\python.exe -m ruff check app tests scripts migrations` | **All checks passed** (exit 0) |
+| `.\.venv\Scripts\python.exe -m pytest tests/unit/test_auth_service.py -q` | **12 passed** (incl. new account-cascade test) |
+
 Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
 
 - `core/` 87–100 %, `db/` 88–100 %, `pdf/` 84–100 %, `services/`: summary 95 %, auth 96 %,
@@ -132,10 +160,13 @@ Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
 - Lower-scoring paths are button-driven AI flows (quiz attempt, explain, revision Q&A) that are
   covered by integration tests with fake providers instead of UI clicks.
 
-Test inventory: config, db, security, auth, pdf (extract/validate/clean), chunker, citations,
-retriever, quiz validation, mastery, rate limiting + integration RAG flow, quiz flow,
-summary/topics flow, **24 AppTest UI cases** (auth gate, register/login/validation, all 7 pages
-± ready document, sidebar, settings save), **4 gated live AI tests** (`tests/live/`).
+Test inventory: config, db, security, auth, pdf (extract/validate/clean — incl. the exact-10 MB
+boundary), chunker, citations, retriever, quiz validation, mastery, rate limiting + integration
+RAG flow, quiz flow, summary/topics flow, **§17 fault-injection suite (15 tests,
+`tests/integration/test_error_paths.py`)**, **25 AppTest UI cases** (auth gate,
+register/login/validation, all 7 pages ± ready document, sidebar, settings save, failed-chat-ask
+bubble), **account-cascade test** (delete account removes documents/chats/messages),
+**4 gated live AI tests** (`tests/live/`).
 Fakes: `FakeLLM`, `FakeEmbedder` in `tests/conftest.py`; in-memory SQLite per test.
 
 ### First-run failures (all fixed)
@@ -168,6 +199,36 @@ Fakes: `FakeLLM`, `FakeEmbedder` in `tests/conftest.py`; in-memory SQLite per te
 | Logout | ✅ returns to landing, sidebar hidden again |
 | Server log | ✅ no Tracebacks/Exceptions during the whole sweep |
 
+### PRD §18.5 manual QA — offline subset (3 Dec 2026, `streamlit run` port 8599, real browser)
+
+Account `qa.manual@example.com`; no API key set (exercises every "API key removed" row).
+Evidence = accessibility snapshots (session desktop not visible → screenshots unavailable).
+
+| # | §18.5 step | Result |
+|---|---|---|
+| 1 | Fresh account → register → Dashboard | ✅ sidebar nav present |
+| 2 | **150-page PDF** upload (412 KB → 501 chunks) | ✅ full pipeline; fails at embedding with verbatim §17 "AI provider is not configured. Set the API key in your environment."; card shows `Failed`, Open disabled, Delete available |
+| 3 | Size cap: server restarted with `MAX_UPLOAD_MB=1`, uploaded 2 MB | ✅ verbatim "This file is larger than 1 MB. Please upload a smaller PDF or split it."; **no document row created** (rejected pre-read, SEC-3) |
+| 4 | Exact 10 MB boundary | ✅ unit-tested (`test_oversize_boundary`: exactly 10 MB accepted, +1 byte rejected) — browser upload tool caps at 5 MiB so the boundary is covered by test, not click |
+| 5 | Delete document | ✅ confirmation dialog → "Yes, delete" → empty state |
+| 6 | Chat page renders (active doc card, EN/Simple EN/Roman Urdu, switches, static suggestions) | ✅ |
+| 7 | Chat failed ask | ✅ verbatim §17 message; **found bug #14 (empty assistant bubble) → fixed + regression test**; re-verified in browser: only user bubble + alert remain |
+| 8 | Summaries → Generate | ✅ verbatim §17 message; Mode/Length/Language controls render |
+| 9 | Quizzes → 🎲 Generate quiz | ✅ verbatim §17 message; Take-a-quiz/History tabs + Questions/Difficulty/Language/Focus render |
+| 10 | Study Mode | ✅ renders; missing-key surfaces as verbatim §17 message (topics need AI, §8.7 caches on first generation) |
+| 11 | Settings → Theme = Dark → Save | ✅ toast + DB verified (`user_settings.theme = dark`) |
+| 12 | Delete account (throwaway `qa.delete@example.com`) | ✅ typed-"DELETE" confirmation (button disabled until exact match) → account deleted → back to login; DB: user row gone, old credentials rejected; server log shows `account deleted`. Related-data cleanup proven by new `test_delete_account_removes_owned_data` (documents/chat sessions/messages cascade — also guards `PRAGMA foreign_keys=ON`) |
+| 13 | **Mobile viewport** (PRD §11 line 386 breakpoints) | ✅ no device-emulation tool available → tested via same-origin 390 px iframe: Dashboard/Chat/Quizzes/Summaries/Study Mode/Settings all `scrollWidth == 390`, **0 overflowing elements**, login form usable; grid classes measured at 390/700/1024 px → 1 col (stacked) / 2–3 cols / 3–4 cols per PRD |
+| 14 | Internet disabled | ⚠️ not performed by killing the NIC (would sever the agent's own model connection); connection-failure behaviour is covered by fault-injection tests — timeout → 3 retries → verbatim "Couldn't reach the AI service. Check your connection and try again." |
+| 15 | API key removed | ✅ every AI entry point (upload indexing, chat, summaries, quizzes, topics) shows the verbatim §17 missing-key message, never a crash or secret name |
+
+**Live rows still pending `GOOGLE_API_KEY`:** chat in EN/Simple EN/Roman Urdu, follow-up +
+not-found questions, summaries in all modes, quiz 3 difficulties + results, study-mode
+explanations, 150-page/10 MB live timing, V5 Roman-Urdu eval, V10 retrieval tuning.
+
+QA artifacts: `scripts/qa_seed.py` (offline seeding of a Ready document for manual QA —
+deterministic local embedder, test data only); generated `uploads_qa/*.pdf` removed after the run.
+
 ## 5. Security notes
 
 - bcrypt password hashing; no plaintext secrets; `.env` git-ignored.
@@ -176,24 +237,30 @@ Fakes: `FakeLLM`, `FakeEmbedder` in `tests/conftest.py`; in-memory SQLite per te
 
 ## 6. Next steps
 
-1. ~~Finish dependency install → run `pytest` → fix failures → reach green.~~ ✅ 155 passed.
+1. ~~Finish dependency install → run `pytest` → fix failures → reach green.~~ ✅ 173 passed (3 Dec 2026).
 2. ~~Run `ruff check` → fix lint.~~ ✅ All checks passed.
 3. ~~`streamlit run app/main.py` smoke test.~~ ✅ All steps in §4 (29 Nov 2026).
-4. ~~AppTest suite + root-cause its failures.~~ ✅ 24 UI cases green (2 Dec 2026, bug #12).
+4. ~~AppTest suite + root-cause its failures.~~ ✅ 25 UI cases green (2 Dec, bug #12; 3 Dec, bug #14).
 5. ~~M9 CI hardening: workflow, coverage ≥70 %, pip-audit, live-test gating, secret scan.~~
-   ✅ Done 2 Dec 2026 — coverage 74 %, `pip-audit` clean, gitleaks job in CI.
-6. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
+   ✅ Done 2 Dec 2026 — coverage 76.30 %, `pip-audit` clean, gitleaks job in CI.
+6. ~~§16/§17 error-path audit + §18.5 manual QA (offline subset).~~ ✅ 3 Dec 2026 — see §4
+   (bugs #13/#14 found and fixed; 15-test fault-injection suite added).
+7. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
    test, AC-CHAT live test and the Roman-Urdu eval (PRD §12) → update `VERIFICATION_LOG.md`
-   (V5, V10).
-7. Remaining M9 items: Postgres check (PRD §20), deploy + demo assets (needs hosting account),
-   screenshots (needs a live UI pass), then git commits of M0–M9.
-8. Final review: V1 hackathon rules + V12 licence choice (owner), README pass.
+   (V5, V10); then finish the live rows of §18.5.
+8. Remaining M9 items: Postgres check (PRD §20), deploy + demo assets (needs hosting account),
+   screenshots (needs a live UI pass).
+9. Final review: V1 hackathon rules + V12 licence choice (owner), README pass.
 
 ## 7. PRD compliance review
 
 - ✅ Layering respected: pages → services → (ai + db); only providers import SDKs.
 - ✅ No hard-coded model IDs or API keys.
-- ✅ Full test pass: 155 passed / 4 gated-live skipped, ruff clean, coverage 74 % ≥ 70 % CI gate.
+- ✅ Full test pass: **173 passed / 4 gated-live deselected**, ruff clean, coverage **76.30 %**
+  ≥ 70 % CI gate.
 - ✅ CI per PRD §18.6 (`.github/workflows/ci.yml`): ruff, `pytest -m "not live"` with
   `--cov-fail-under=70`, `pip-audit`, gitleaks secret scan.
+- ✅ §17 error matrix: every row either implemented with the verbatim message or fault-injection
+  tested (`tests/integration/test_error_paths.py`).
+- ✅ §18.5 manual QA — offline subset (3 Dec 2026, 15 rows in §4).
 - ⏳ Live AI verification pending owner key (`RUN_LIVE=1 pytest tests/live`).

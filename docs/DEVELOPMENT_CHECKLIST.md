@@ -1,6 +1,6 @@
 # Development Checklist — ParhoAI
 
-> Generated from PRD §20. Updated as work progresses (22 Nov 2026; last touch 2 Dec 2026).
+> Generated from PRD §20. Updated as work progresses (22 Nov 2026; last touch 3 Dec 2026).
 
 ## Milestones
 
@@ -16,13 +16,15 @@ Numbering follows PRD §22.
 - [x] M7 — Explanation mode + Study Mode (topics, mastery, revision Q&A, next-topic, explain panel)
 - [x] M8 — Dashboard, Settings, UI polish (24 AppTest UI cases + manual browser sweep; screenshots pending live UI pass)
 - [ ] M9 — Hardening & deployment
-  - [x] Full test suite green: **155 passed** (ruff clean, 2 Dec 2026)
-  - [x] Coverage ≥ 70 %: **74.40 %** with `--cov-fail-under=70` (CI gate)
+  - [x] Full test suite green: **173 passed** (ruff clean, 3 Dec 2026)
+  - [x] Coverage ≥ 70 %: **76.30 %** with `--cov-fail-under=70` (CI gate)
   - [x] CI workflow per PRD §18.6 (`.github/workflows/ci.yml`: ruff, pytest `-m "not live"`, pip-audit, gitleaks)
   - [x] `pip-audit` run: no known vulnerabilities
   - [x] Secret scan: manual pattern scan clean (no `AIza`/`sk-`/`ghp_`/`AKIA` anywhere); gitleaks job in CI (no local binary)
   - [x] Live AI test suite (`tests/live/`, gated by `RUN_LIVE=1` + key, deselected in CI) — *executes once key provided*
-  - [ ] Manual QA per PRD §18.5 incl. live AI rows — *needs `GOOGLE_API_KEY`*
+  - [x] §16/§17 error-path audit: fault-injection suite `tests/integration/test_error_paths.py` (15 tests, verbatim §17 messages) + retry/DB-failure fixes (bugs #13/#14)
+  - [x] Manual QA per PRD §18.5 — **offline subset** (3 Dec 2026): register, 150-page upload, size caps, delete document, chat/summaries/quiz/study error paths, settings save, delete account (+ cascade test), mobile viewport (390 px, 6 pages), API-key-removed rows
+  - [ ] Manual QA per PRD §18.5 — **live AI rows** (EN/Simple EN/Roman Urdu chat, not-found, summaries all modes, quiz difficulties + results, study explanations, internet-disabled timing) — *needs `GOOGLE_API_KEY`*
   - [ ] Postgres run-through (PRD §20) — *needs a Postgres instance*
   - [ ] Public deploy + demo assets — *needs hosting account*
 - [ ] M10 — [Stretch] BM25/MMR/persistent login/streaming (only if time remains)
@@ -54,15 +56,16 @@ Numbering follows PRD §22.
 ## Testing
 
 - [x] Unit tests for core logic (10 files)
-- [x] Integration tests for main workflows (RAG flow, quiz flow, summary/topics flow)
+- [x] Integration tests for main workflows (RAG flow, quiz flow, summary/topics flow, §17 error paths)
 - [x] Test database isolated from development DB (in-memory SQLite per test)
-- [x] Streamlit AppTest UI tests (auth gate, register/login validation, all 7 pages ± ready document, sidebar, settings save) — `tests/ui/test_pages.py`
-- [x] Automated test run — **`pytest tests/ -q` → 155 passed, 4 skipped (live)** (2 Dec 2026)
+- [x] Streamlit AppTest UI tests (auth gate, register/login validation, all 7 pages ± ready document, sidebar, settings save, failed-ask error bubble) — `tests/ui/test_pages.py`
+- [x] Automated test run — **`pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` → 173 passed, 4 deselected, coverage 76.30 %** (3 Dec 2026)
 - [x] `ruff check app tests scripts migrations` clean — **All checks passed**
-- [x] Coverage measured and above CI gate — `--cov=app --cov-fail-under=70` → **74.40 %**
+- [x] Coverage measured and above CI gate — **76.30 %** (gate 70 %)
 - [x] Live AI tests written and gated (`tests/live/`, `RUN_LIVE=1`, `-m "not live"` in CI)
 - [x] `pip-audit` — no known vulnerabilities
 - [x] Browser smoke test (register → login → nav → upload → all 7 pages → settings → logout)
+- [x] §18.5 manual QA, offline subset incl. mobile viewport + delete account (3 Dec 2026, `docs/DEVELOPMENT_PROGRESS.md` §4)
 
 ## Documentation
 
@@ -85,7 +88,7 @@ Numbering follows PRD §22.
 - [x] Database migration strategy (Alembic `0001_initial` + `scripts/init_db.py`)
 - [x] `.gitignore` excludes `.env`, `.venv`, `uploads`, `*.db`, `__pycache__`
 - [x] CI workflow (`.github/workflows/ci.yml`, PRD §18.6)
-- [ ] Git repo committed in milestone layers (repo initialised; commits pending)
+- [x] Git repo committed in milestone layers (7 thematic commits `e59da6a..e8624f4` on `main` + M9 hardening commit)
 - [ ] Final deployment verification (needs API key + hosting account)
 
 ## Security
