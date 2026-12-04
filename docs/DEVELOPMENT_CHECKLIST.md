@@ -25,7 +25,7 @@ Numbering follows PRD §22.
   - [x] §16/§17 error-path audit: fault-injection suite `tests/integration/test_error_paths.py` (15 tests, verbatim §17 messages) + retry/DB-failure fixes (bugs #13/#14)
   - [x] Manual QA per PRD §18.5 — **offline subset** (3 Dec 2026): register, 150-page upload, size caps, delete document, chat/summaries/quiz/study error paths, settings save, delete account (+ cascade test), mobile viewport (390 px, 6 pages), API-key-removed rows
   - [ ] Manual QA per PRD §18.5 — **live AI rows** (EN/Simple EN/Roman Urdu chat, not-found, summaries all modes, quiz difficulties + results, study explanations, internet-disabled timing) — *needs `GOOGLE_API_KEY`*
-  - [ ] Postgres run-through (PRD §20) — *needs a Postgres instance*
+  - [x] Postgres run-through (PRD §20) — ✅ 3 Dec 2026, PostgreSQL 17.12: `alembic upgrade head` → all 15 tables; `scripts/pg_smoke.py` → **46/46 checks pass** (auth, settings, user scoping, cosine retrieval, chat, quiz/attempts/JSON, summary cache, progress, usage counters, delete-account cascade, cleanup); idempotent re-run also green
   - [ ] Public deploy + demo assets — *needs hosting account*
 - [ ] M10 — [Stretch] BM25/MMR/persistent login/streaming (only if time remains)
 

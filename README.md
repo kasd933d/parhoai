@@ -136,6 +136,15 @@ code — override them there if Google retires a model.
 - **Manual QA** (PRD §18.5): browser smoke test (29 Nov 2026) + full offline subset
   (3 Dec 2026) — 150-page upload, size caps, delete document/account, all error paths,
   settings save, mobile viewport (390 px). Details in `docs/DEVELOPMENT_PROGRESS.md` §4.
+- **PostgreSQL run-through** (PRD §20): `scripts/pg_smoke.py` runs `alembic upgrade head`
+  plus a 46-check round-trip of every table against a real PostgreSQL instance — schema,
+  `user_id` scoping, JSON columns, composite PKs, cosine retrieval and the delete-account
+  cascade. **46/46 passed on PostgreSQL 17.12** (3 Dec 2026). It only ever touches the
+  database you point `DATABASE_URL` at:
+  ```powershell
+  $env:DATABASE_URL = "postgresql+psycopg://user:pass@localhost:5433/dbname"
+  .\.venv\Scripts\python.exe scripts/pg_smoke.py
+  ```
 
 ## Continuous integration
 
@@ -153,7 +162,9 @@ locally with `RUN_LIVE=1`.
 - **No API key yet** — the live Gemini smoke test needs a `GOOGLE_API_KEY` from the
   owner (see `docs/VERIFICATION_LOG.md`, item V1-V3). All offline paths are tested.
 - **Embeddings are re-computed on every upload** (no embedding cache/persistence).
-- **SQLite by default** — Postgres is supported by config but not yet provisioned.
+- **SQLite by default** — Postgres is fully verified (`scripts/pg_smoke.py` runs 46 checks
+  against a real PostgreSQL 17 instance) but no hosted Postgres is provisioned yet; set
+  `DATABASE_URL` to switch.
 - **Rate limits** — Google AI Studio keys are limited; heavy use may need a billing plan.
 
 ## Hackathon requirements

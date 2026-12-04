@@ -12,7 +12,7 @@ the design changes. Never guess limits, prices or model IDs.
 | V4 | Groq free-tier limits | ⏳ Not yet needed (fallback only) |
 | V5 | Roman Urdu quality eval | ⏳ Manual test after M4 |
 | V6 | Streamlit Cloud limits | ⏳ Before M9 deploy |
-| V7 | Free Postgres limits | ⏳ Before M9 deploy |
+| V7 | Free Postgres limits | ⏳ Before M9 deploy (local run-through ✅ 3 Dec 2026; hosted free-tier limits need owner account) |
 | V8 | Streamlit theming capability | ⚠️ Partially verified |
 | V9 | pypdf extraction quality | ✅ Verified with fixtures |
 | V10 | Retrieval threshold tuning | ⏳ eval script at M3/M9 |

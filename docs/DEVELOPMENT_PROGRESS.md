@@ -17,7 +17,7 @@ Numbering follows PRD §22 exactly.
 | M6 | Quiz generator | ✅ Built | `services/quiz_service.py`, `pages/5_Quizzes.py`, `tests/integration/test_quiz_flow.py`, `tests/unit/test_quiz_validation.py` |
 | M7 | Explanation mode + Study Mode | ✅ Built | `services/study_service.py`, `services/explain_service.py`, `pages/6_Study_Mode.py`, `tests/unit/test_mastery.py` |
 | M8 | Dashboard, Settings, UI polish | ✅ Done | 24 AppTest cases (`tests/ui/test_pages.py`) cover the auth gate, all 7 pages, sidebar and validation paths; manual browser sweep passed 29 Nov; **screenshots still pending** (needs live UI pass) |
-| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **76.30 %** ✅; live-test suite `tests/live/` ✅ (gated); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4)**. **Still to do:** live AI rows of §18.5 (needs key), Postgres check, deploy, demo assets, screenshots |
+| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **76.30 %** ✅; live-test suite `tests/live/` ✅ (gated); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4); Postgres run-through ✅ (3 Dec 2026, PostgreSQL 17.12, 46/46 checks — see §4)**. **Still to do:** live AI rows of §18.5 (needs key), deploy, demo assets, screenshots |
 | M10 | [Stretch] BM25/MMR/persistent login/streaming | ⬜ Not started | Only if time remains (PRD §22) |
 
 ## 2. Decisions
@@ -150,6 +150,8 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D14). Summary:
 | `.\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` | **173 passed, 4 deselected**, total coverage **76.30 %** (CI gate 70 %, exit 0) |
 | `.\.venv\Scripts\python.exe -m ruff check app tests scripts migrations` | **All checks passed** (exit 0) |
 | `.\.venv\Scripts\python.exe -m pytest tests/unit/test_auth_service.py -q` | **12 passed** (incl. new account-cascade test) |
+| `DATABASE_URL=postgresql+psycopg://… .\.venv\Scripts\python.exe scripts/pg_smoke.py` | **46/46 checks passed** (PostgreSQL 17.12: `0001_initial` + full round-trip + cascade), exit 0 — idempotent re-run also 46/46 |
+| `.\.venv\Scripts\python.exe -m ruff check scripts/pg_smoke.py` | **All checks passed** (exit 0) |
 
 Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
 
@@ -229,6 +231,43 @@ explanations, 150-page/10 MB live timing, V5 Roman-Urdu eval, V10 retrieval tuni
 QA artifacts: `scripts/qa_seed.py` (offline seeding of a Ready document for manual QA —
 deterministic local embedder, test data only); generated `uploads_qa/*.pdf` removed after the run.
 
+### PRD §20 Postgres run-through (3 Dec 2026) — PostgreSQL 17.12
+
+Docker/WSL unavailable on this machine (no distro installed, needs admin + reboot) and no
+Postgres was installed, so the run used the **official EDB portable binaries** (zip,
+checksum-verified against EDB's published SHA-256, extracted to a temp dir, `initdb` on
+port 5433 — no system service, torn down afterwards).
+
+| Step | Result |
+|---|---|
+| `alembic upgrade head` with `DATABASE_URL=postgresql+psycopg://…` | ✅ `Context impl PostgresqlImpl`, `0001_initial` applied, **all 15 tables created** |
+| `scripts/pg_smoke.py` (new, committed) | ✅ **46/46 checks passed** — see breakdown below |
+| Idempotent re-run | ✅ second run also 46/46 (purge + cleanup leave no residue) |
+| Full pytest + ruff after the change | ✅ 173 passed, 4 deselected, coverage **76.30 %**, ruff clean |
+
+`scripts/pg_smoke.py` covers every table through the real services/repos:
+
+- **Auth** — register, login, duplicate-email rejection, wrong-password rejection.
+- **Settings** — `theme`/`default_language`/`default_difficulty` round-trip.
+- **Documents + scoping** — owner reads own row; **another user gets `None`** (PRD §17
+  data-ownership rule); list is scoped.
+- **Chunks + retrieval** — `vector_to_bytes` → `SqlNumpyVectorStore.search` cosine ranking
+  returns the right chunk first with score ≈ 1.0; unknown document → `[]`.
+- **Chat** — session + both roles persist, assistant `sources` JSON round-trips,
+  cross-user session read → `None`.
+- **Quiz** — topics, quiz, questions with **JSON `options`/`pages`**, attempt +
+  composite-PK answers, `average_score` = 50 %, cross-user attempt read → `None`.
+- **Summary cache** — hit on the exact key, miss on a different mode.
+- **Progress** — `upsert` + `for_document`; other user sees `{}`.
+- **Usage** — `record` ×2 → `count_in_windows` (10-min + today) and `usage_stats`.
+- **Delete account** — all 14 owned rows gone by concrete ID (incl. both composite-PK
+  tables); `usage_log` correctly survives with `user_id NULL` (`ON DELETE SET NULL`);
+  old credentials rejected.
+- **Cleanup** — no smoke users / orphaned messages / orphaned attempts left behind.
+
+The temp PostgreSQL install was stopped (`pg_ctl stop -m fast`) and deleted afterwards;
+nothing was left running or on disk.
+
 ## 5. Security notes
 
 - bcrypt password hashing; no plaintext secrets; `.env` git-ignored.
@@ -248,8 +287,8 @@ deterministic local embedder, test data only); generated `uploads_qa/*.pdf` remo
 7. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
    test, AC-CHAT live test and the Roman-Urdu eval (PRD §12) → update `VERIFICATION_LOG.md`
    (V5, V10); then finish the live rows of §18.5.
-8. Remaining M9 items: Postgres check (PRD §20), deploy + demo assets (needs hosting account),
-   screenshots (needs a live UI pass).
+8. Remaining M9 items: deploy + demo assets (needs hosting account), screenshots (needs a
+   live UI pass), hosted Postgres (owner account, PRD §20.3 — local run-through already ✅).
 9. Final review: V1 hackathon rules + V12 licence choice (owner), README pass.
 
 ## 7. PRD compliance review
@@ -263,4 +302,6 @@ deterministic local embedder, test data only); generated `uploads_qa/*.pdf` remo
 - ✅ §17 error matrix: every row either implemented with the verbatim message or fault-injection
   tested (`tests/integration/test_error_paths.py`).
 - ✅ §18.5 manual QA — offline subset (3 Dec 2026, 15 rows in §4).
+- ✅ Postgres run-through (PRD §20, 3 Dec 2026): `alembic upgrade head` + `scripts/pg_smoke.py`
+  → 46/46 checks on PostgreSQL 17.12 (schema, scoping, JSON columns, composite PKs, cascade).
 - ⏳ Live AI verification pending owner key (`RUN_LIVE=1 pytest tests/live`).
