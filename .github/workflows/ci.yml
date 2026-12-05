@@ -27,6 +27,12 @@ jobs:
       - name: Lint (ruff)
         run: ruff check app tests scripts migrations
 
+      - name: Format check (ruff format, PRD §18.1)
+        run: ruff format --check app tests scripts migrations
+
+      - name: Type check (mypy basic, PRD §18.1)
+        run: mypy app --ignore-missing-imports
+
       - name: Tests (live AI excluded) with coverage gate
         run: >-
           python -m pytest -m "not live"

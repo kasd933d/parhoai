@@ -4,4 +4,8 @@ pytest==9.2.0
 pytest-cov==7.1.0
 pytest-mock==3.17.0
 ruff==0.17.6
+mypy==2.4.1
 pip-audit==2.10.1
+# Headless browser for scripts/capture_screenshots.py (PRD §21) — run
+# `python -m playwright install chromium` once after installing.
+playwright==1.65.3
