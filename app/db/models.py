@@ -78,6 +78,28 @@ class LoginAttempt(Base):
     )
 
 
+class UserSession(Base):
+    """Server-side persistent-login session (PRD §10.1 item 5, milestone M10).
+
+    The browser holds an opaque random token in its cookie; only the SHA-256
+    hash of that token is stored here, so a leaked database row can never be
+    replayed as a login. ``expires_at`` enforces the 7-day lifetime.
+    """
+
+    __tablename__ = "sessions"
+    __table_args__ = (Index("ix_sessions_user_time", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class UserSettings(Base):
     __tablename__ = "user_settings"
 

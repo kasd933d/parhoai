@@ -16,3 +16,6 @@ openai==3.57.0
 # implemented in app/ai/retry.py per PRD §19 so no extra pin is needed.
 # Production PostgreSQL driver (local dev uses SQLite, no driver needed)
 psycopg[binary]==3.3.9
+# Persistent-login cookie component for the M10 stretch feature (PRD §10.1
+# item 5); suitability verified in docs/VERIFICATION_LOG.md V8.
+extra-streamlit-components==0.1.81

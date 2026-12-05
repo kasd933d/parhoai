@@ -6,6 +6,8 @@ fields in red text (not colour alone — NFR-5).
 
 from __future__ import annotations
 
+import uuid
+
 import streamlit as st
 
 from app.core.errors import (
@@ -15,8 +17,11 @@ from app.core.errors import (
     RateLimitedError,
     ValidationError,
 )
+from app.core.logging import get_logger
 from app.services import auth_service
 from app.ui import components, state
+
+log = get_logger(__name__)
 
 
 def _field_error(message: str) -> None:
@@ -25,6 +30,23 @@ def _field_error(message: str) -> None:
         f'<p style="color:#DC2626;font-size:.85rem;margin:.2rem 0 0;">⚠ {message}</p>',
         unsafe_allow_html=True,
     )
+
+
+def _start_persistent_session(user_id: uuid.UUID) -> None:
+    """Issue the 7-day login cookie (PRD §10.1 item 5, milestone M10).
+
+    The cookie itself is written on the next run: this run ends in
+    ``st.rerun()``, which would unmount the component iframe before its JS
+    could set the cookie (app/ui/cookies.py module docstring). Best-effort —
+    if the ``sessions`` table is unavailable, login still succeeds.
+    """
+    try:
+        from app.services import session_service
+        from app.ui import cookies
+
+        cookies.defer_session_token(session_service.create_session(user_id))
+    except Exception:  # noqa: BLE001 - stretch feature must never block login
+        log.warning("persistent login unavailable; falling back to session-only", exc_info=True)
 
 
 def _render_login() -> None:
@@ -49,6 +71,7 @@ def _render_login() -> None:
             _field_error(exc.user_message)
             return
         state.set_user(user.id, user.email)
+        _start_persistent_session(user.id)
         st.rerun()
 
 
@@ -81,6 +104,7 @@ def _render_register() -> None:
             _field_error(exc.user_message)
             return
         state.set_user(user.id, user.email)
+        _start_persistent_session(user.id)
         st.success("Account created — welcome to ParhoAI!")
         st.rerun()
 
@@ -109,6 +133,9 @@ def render_landing() -> None:
 
     with right:
         components.brand_header("Your Personal AI Study Assistant")
+        notice = state.pop_auth_notice()
+        if notice:
+            st.info(notice)  # PRD §16 "session expired" row: redirect with info notice
         tab_login, tab_register = st.tabs(["Log in", "Register"])
         with tab_login:
             _render_login()

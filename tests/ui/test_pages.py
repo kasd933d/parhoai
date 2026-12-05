@@ -115,6 +115,105 @@ def button_index(at: AppTest, label: str) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# Persistent login (PRD §10.1 item 5, milestone M10)
+# --------------------------------------------------------------------------- #
+def _session_row_count(user_id: str) -> int:
+    from sqlalchemy import func, select
+
+    from app.db.engine import session_scope
+    from app.db.models import UserSession
+
+    with session_scope() as session:
+        return (
+            session.scalar(
+                select(func.count())
+                .select_from(UserSession)
+                .where(UserSession.user_id == uuid.UUID(user_id))
+            )
+            or 0
+        )
+
+
+def test_register_form_issues_persistent_session_row(at: AppTest) -> None:
+    """Registering mints the server-side row behind the 7-day login cookie."""
+    email = f"p{uuid.uuid4().hex[:8]}@test.com"
+    at.text_input[2].set_value(email)
+    at.text_input[3].set_value(PASSWORD)
+    at.text_input[4].set_value(PASSWORD)
+    at.button[button_index(at, "Create account")].click()
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert _session_row_count(str(at.session_state["user_id"])) == 1
+
+
+def test_login_form_issues_persistent_session_row(at: AppTest) -> None:
+    """Logging in mints a session row too (same cookie path as register)."""
+    email = f"lg{uuid.uuid4().hex[:8]}@test.com"
+    auth_service.register(email, PASSWORD)
+    at.text_input[0].set_value(email)
+    at.text_input[1].set_value(PASSWORD)
+    at.button[button_index(at, "Log in")].click()
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state["user_id"] is not None
+    assert _session_row_count(str(at.session_state["user_id"])) == 1
+
+
+def test_valid_cookie_restores_login_on_load(at: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fresh load with a valid session cookie lands straight in the app.
+
+    The cookie transport itself is browser-only (covered by tests/e2e); here
+    the presented token is injected so the restore path — cookie read →
+    session resolve → session-state login — runs end to end.
+    """
+    from app.services import session_service
+
+    user = auth_service.register(f"rs{uuid.uuid4().hex[:8]}@test.com", PASSWORD)
+    token = session_service.create_session(user.id)
+    monkeypatch.setattr("app.ui.cookies.read_session_token", lambda: token)
+
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state["user_id"] == str(user.id)
+    assert "Log in" not in _labels(at), "the landing page must not show once restored"
+
+
+def test_expired_cookie_shows_session_expired_notice(
+    at: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PRD §16 'Session expired' row: redirect to login with an info notice."""
+    monkeypatch.setattr("app.ui.cookies.read_session_token", lambda: "no-longer-valid")
+
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state.get("user_id") is None
+    assert "Your session expired. Please log in again." in _text(at)
+    assert "Log in" in _labels(at)
+
+
+def test_logout_revokes_persistent_session(at: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Logout clears session state AND deletes the server-side session row."""
+    from app.services import session_service
+
+    user = auth_service.register(f"lo{uuid.uuid4().hex[:8]}@test.com", PASSWORD)
+    token = session_service.create_session(user.id)
+    monkeypatch.setattr("app.ui.cookies.read_session_token", lambda: token)
+
+    at.session_state["user_id"] = str(user.id)
+    at.session_state["user_email"] = user.email
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert _session_row_count(str(user.id)) == 1
+
+    next(b for b in at.sidebar.button if b.label == "Logout").click()
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state.get("user_id") is None, "FR-AUTH-5: session state cleared"
+    assert session_service.resolve_session(token) is None, "the session row must be revoked"
+    assert "Log in" in _labels(at), "logout returns to the landing page"
+
+
+# --------------------------------------------------------------------------- #
 # Authenticated pages render without exceptions (PRD §18.5 manual QA)
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize(

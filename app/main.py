@@ -56,8 +56,10 @@ def main() -> None:
         _show_setup_error("AI provider is not configured. Set the API key in your environment.")
 
     # ---- Auth gate (PRD §10.1): unauthenticated visitors see Landing + Login ----
-    from app.ui import auth_view, state  # deferred: keeps startup fast
+    from app.ui import auth_view, cookies, state  # deferred: keeps startup fast
 
+    cookies.begin_run()  # entry script re-runs every rerun → per-run cookie reset
+    cookies.apply_pending()  # cookie work queued by the previous login/logout run
     pages = [
         st.Page(str(PAGES_DIR / "1_Dashboard.py"), title="Dashboard", icon="🏠", default=True),
         st.Page(str(PAGES_DIR / "2_Documents.py"), title="My Documents", icon="📄"),
@@ -70,6 +72,11 @@ def main() -> None:
     # Built (not run) before the gate so Streamlit's auto page menu is replaced
     # even for logged-out visitors — no app pages leak into the landing sidebar.
     nav = st.navigation(pages, position="sidebar")  # PRD §11.2: sidebar nav links
+
+    if not state.is_authenticated():
+        # M10 stretch: restore a persisted login from its cookie before
+        # showing the landing page (PRD §10.1 item 5).
+        state.restore_login_from_cookie()
 
     if not state.is_authenticated():
         # Landing has no app chrome: hide the sidebar nav Streamlit renders.

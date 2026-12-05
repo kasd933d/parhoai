@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     ai_requests_per_10_min: int = Field(default=20, ge=1)
     ai_requests_per_day: int = Field(default=100, ge=1)
 
+    # --- Persistent login (PRD §10.1 item 5, milestone M10) ---
+    #: Lifetime of the login cookie and its server-side session row.
+    session_ttl_days: int = Field(default=7, ge=1, le=90)
+
     # --- RAG tunables (PRD §13.3) ---
     chunk_size: int = Field(default=1000, ge=200)
     chunk_overlap: int = Field(default=150, ge=0)
