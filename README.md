@@ -212,14 +212,18 @@ API key in your environment."
 
 ## Testing status
 
-**All tests passing: `185 passed, 4 skipped (live)` (4 Dec 2026) · `ruff` clean · 77% coverage.**
+**All tests passing: `186 passed, 4 skipped (live)` (4 Dec 2026) · `ruff` clean ·
+`ruff format --check` clean · `mypy` clean · 77% coverage.**
 
-- **Unit tests** (11 files): config validation, DB models, security, auth service (incl. account
+- **Unit tests** (10 files): config validation, DB models, auth service (incl. account
   cascade), PDF extraction/cleaning (incl. the exact-10 MB boundary), chunker, citations,
   retriever, quiz validation, mastery math, and the retrieval-eval harness
   (`test_eval_retrieval.py`, 12 cases for `scripts/eval_retrieval.py`).
+- **Security tests** (`tests/security/`, 16 cases, PRD §19): password hashing, `user_id`
+  isolation, upload magic-bytes/XSS filename fuzzing, secret-leak checks (SEC-1/SEC-2).
 - **Integration tests** (4 files): full upload → chunk → embed → retrieve → cite flow, quiz
-  generation → validation → scoring, summaries/topics (cache, force-regenerate, map-reduce), and
+  generation → validation → scoring (incl. malformed-answer regression), summaries/topics
+  (cache, force-regenerate, map-reduce), and
   the PRD §17 fault-injection suite (`test_error_paths.py`, 15 cases asserting every verbatim
   error message) — all running the real services against an in-memory database with fake
   providers.
@@ -227,9 +231,10 @@ API key in your environment."
   their validation errors, all 7 pages with and without an active document, the sidebar
   document selector, saving preferences, and the failed-ask error bubble — running the real
   `app/main.py`.
-- **Live AI tests** (`tests/live/`, 4 cases): grounded citations ⊆ document pages, the
-  not-found gate with real embeddings, Roman Urdu with no Urdu-script characters, and quiz
-  JSON validity ≥ 90 % over 10 generations. Skipped unless `RUN_LIVE=1` **and** a key is
+- **Live AI tests** (`tests/live/`, 6 cases): grounded citations ⊆ document pages, the
+  not-found gate with real embeddings, Roman Urdu with no Urdu-script characters, quiz
+  JSON validity ≥ 90 % over 10 generations, and 2 prompt-injection cases (PRD §18.4.4).
+  Skipped unless `RUN_LIVE=1` **and** a key is
   configured; CI always deselects them:
   ```powershell
   $env:RUN_LIVE="1"; .\.venv\Scripts\python.exe -m pytest tests/live -q
@@ -237,8 +242,10 @@ API key in your environment."
 - **Run:**
   ```powershell
   .\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70
-                                                       # 185 passed, 4 skipped (live), 77%
+                                                       # 186 passed, 4 skipped (live), 77%
   .\.venv\Scripts\python.exe -m ruff check app tests scripts migrations   # All checks passed
+  .\.venv\Scripts\python.exe -m ruff format --check app tests scripts migrations
+  .\.venv\Scripts\python.exe -m mypy app --ignore-missing-imports         # Success: no issues
   .\.venv\Scripts\python.exe -m pip_audit                            # No known vulnerabilities
   ```
 - **Manual QA** (PRD §18.5): browser smoke test (29 Nov 2026) + full offline subset

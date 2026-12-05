@@ -1,6 +1,6 @@
 # Development Progress — ParhoAI
 
-**Last updated:** 4 Dec 2026 · **Current phase:** Phase 9 (M9 hardening) — 185 tests green, coverage 77%, §18.5 manual QA (offline subset) passed, V10 eval harness built
+**Last updated:** 4 Dec 2026 · **Current phase:** Phase 9 (M9 hardening) — 186 tests green, coverage 77%, ruff + format + mypy clean, §18.5 manual QA (offline subset) passed, V10 eval harness built, 9 screenshots captured
 
 ## 1. Milestones
 
@@ -16,13 +16,13 @@ Numbering follows PRD §22 exactly.
 | M5 | Summarizer (5 modes + cache) | ✅ Built (live pending key) | `services/summary_service.py`, `pages/4_Summaries.py`, `tests/integration/test_summary_flow.py` |
 | M6 | Quiz generator | ✅ Built | `services/quiz_service.py`, `pages/5_Quizzes.py`, `tests/integration/test_quiz_flow.py`, `tests/unit/test_quiz_validation.py` |
 | M7 | Explanation mode + Study Mode | ✅ Built | `services/study_service.py`, `services/explain_service.py`, `pages/6_Study_Mode.py`, `tests/unit/test_mastery.py` |
-| M8 | Dashboard, Settings, UI polish | ✅ Done | 24 AppTest cases (`tests/ui/test_pages.py`) cover the auth gate, all 7 pages, sidebar and validation paths; manual browser sweep passed 29 Nov; **screenshots still pending** (needs live UI pass) |
-| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **77 %** ✅; live-test suite `tests/live/` ✅ (gated); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4); Postgres run-through ✅ (3 Dec 2026, PostgreSQL 17.12, 46/46 checks — see §4); V10 retrieval-eval harness ✅ (`scripts/eval_retrieval.py`, offline baseline recall@5 = 1.00, see §4)**. **Still to do:** live AI rows of §18.5 + real-embedding V10 run (needs key), deploy, demo assets, screenshots |
+| M8 | Dashboard, Settings, UI polish | ✅ Done | 24 AppTest cases (`tests/ui/test_pages.py`) cover the auth gate, all 7 pages, sidebar and validation paths; manual browser sweep passed 29 Nov; **9 screenshots captured 4 Dec 2026** (offline set; 4 AI-content shots pending key) |
+| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + `ruff format --check` + mypy + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **77 %** ✅; live-test suite `tests/live/` ✅ (6 gated tests incl. §18.4.4 prompt-injection); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4); Postgres run-through ✅ (3 Dec 2026, PostgreSQL 17.12, 46/46 checks — see §4); V10 retrieval-eval harness ✅ (`scripts/eval_retrieval.py`, offline baseline recall@5 = 1.00, see §4); `ruff format` repo-wide + `mypy` (basic) clean — 0 errors/63 files ✅ (4 Dec 2026); §12.3 layering audit — pages/ui no longer import `app.db` ✅ (4 Dec 2026); `tests/security/` folder (§19) ✅; 9 screenshots captured ✅ (4 Dec 2026)**. **Still to do:** live AI rows of §18.5 + real-embedding V10 run + 4 AI-content screenshots (needs key), deploy, demo video** |
 | M10 | [Stretch] BM25/MMR/persistent login/streaming | ⬜ Not started | Only if time remains (PRD §22) |
 
 ## 2. Decisions
 
-See [DECISIONS.md](DECISIONS.md) for the full log (D1–D14). Summary:
+See [DECISIONS.md](DECISIONS.md) for the full log (D1–D20). Summary:
 
 - D1: Project root = `E:\AI Study Assistant` (no nesting).
 - D2: Python 3.13.7 (satisfies PRD's 3.11+).
@@ -41,6 +41,15 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D14). Summary:
 - D12: `tests/conftest.py` forces Streamlit's v2 navigation for AppTest (see bug #12).
 - D13: Milestone numbering follows PRD §22 exactly.
 - D14: Live AI tests = `tests/live/` + `live` marker + `RUN_LIVE=1`; CI runs `-m "not live"`.
+- D15: Postgres verified with checksum-verified EDB portable binaries (temp dir, torn down).
+- D16: Eval harness = `--mode real` (authoritative) + offline hashed-BOW mode for CI; offline
+  scores are not comparable to embeddings.
+- D17: Eval test imports the script via `importlib` (standalone `scripts/` file stays canonical).
+- D18: `ruff format` repo-wide + CI format gate (PRD §18.1 formatter).
+- D19: Screenshots via headless Chromium/Playwright (desktop window never visible for the
+  built-in capture).
+- D20: `mypy` (basic) in CI, errors fixed for real — found and fixed a `None < 0` TypeError
+  in `quiz_service.submit`.
 
 ## 3. Bug fixes
 
@@ -121,6 +130,23 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D14). Summary:
     `st.error`. Regression test: `tests/ui/test_pages.py::test_chat_failed_ask_shows_error_without_empty_bubble`
     — verified **failing** on the old code (stash check) and passing with the fix.
 
+### M9 mypy (basic) + §12.3 layering pass (4 Dec 2026)
+
+15. **`quiz_service.submit` crashed on a non-numeric answer value** (found by mypy, D20):
+    when `int(raw)` raised, `selected` became `None` and the bounds check then evaluated
+    `None < 0` → `TypeError`, failing the whole submission instead of scoring the question as
+    unanswered. Fix: parse into a separate variable and guard `parsed is not None` first.
+    Regression test: `test_submit_tolerates_malformed_answer_values` (string + out-of-range
+    answers → scored 0, persisted as unanswered).
+16. **Layering violations (PRD §12.3 rule 1)**: `1_Dashboard`, `5_Quizzes`, `6_Study_Mode` and
+    `7_Settings` opened `session_scope()` and called repositories directly, and
+    `ui/sidebar.py` / `state.get_default_style` did the same. Fixes: new service functions
+    (`quiz_service.stats`/`history_rows`, `study_service.get_topic`,
+    `document_service.count_documents`/`delete_all_documents`,
+    `auth_service.get_preferences`/`save_preferences`) and all pages/ui now go through
+    services only. Verified: `grep 'from app.db' app/pages app/ui` → no matches; services
+    import no Streamlit; AI SDKs only in `ai/providers/*`; `core/` imports nothing above it.
+
 ### Verification without the venv (system Python)
 - `python -m compileall app tests scripts migrations` → exit 0.
 - `ruff check app tests scripts migrations` → All checks passed.
@@ -162,6 +188,23 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D14). Summary:
 | `.\.venv\Scripts\python.exe -m pytest tests/unit/test_eval_retrieval.py -q` | **12 passed** |
 | `.\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` | **185 passed, 4 skipped (live)**, total coverage **77 %** (CI gate 70 %, exit 0) |
 | `.\.venv\Scripts\python.exe -m ruff check app tests scripts migrations` | **All checks passed** (exit 0) |
+
+**M9 layering + static-analysis hardening run (4 Dec 2026):**
+
+| Command | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` | **186 passed, 6 deselected (live)**, total coverage **76.81 %** (CI gate 70 %, exit 0) |
+| `.\.venv\Scripts\python.exe -m mypy app --ignore-missing-imports` | **Success: no issues found in 63 source files** (baseline was 49 errors in 13 files) |
+| `.\.venv\Scripts\python.exe -m ruff check app tests scripts migrations` | **All checks passed** (exit 0) |
+| `.\.venv\Scripts\python.exe -m ruff format --check app tests scripts migrations` | **95 files already formatted** (exit 0; `ruff format` had reformatted 46) |
+| `.\.venv\Scripts\python.exe scripts/capture_screenshots.py` | **9 PNGs captured** (exit 0) — headless Chromium against `localhost:8599` |
+| `grep "from app.db" app/pages app/ui` (layering audit, PRD §12.3) | **no matches** (pages/UI import services only) |
+
+*Note:* one full-suite run on 4 Dec reported a single flaky `ERROR` in
+`tests/ui/test_pages.py::test_page_renders_when_logged_in[5_Quizzes.py]` (fixture-level,
+not an assertion); it passed in isolation, in the UI-only run, and in the next full run
+(186/186). Full pytest output is now captured to a log file so a recurrence can be
+diagnosed immediately.
 
 Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
 
@@ -297,8 +340,10 @@ nothing was left running or on disk.
 7. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
    test, AC-CHAT live test and the Roman-Urdu eval (PRD §12) → update `VERIFICATION_LOG.md`
    (V5, V10); then finish the live rows of §18.5.
-8. Remaining M9 items: deploy + demo assets (needs hosting account), screenshots (needs a
-   live UI pass), hosted Postgres (owner account, PRD §20.3 — local run-through already ✅).
+8. Remaining M9 items: deploy + demo assets (needs hosting account), 4 AI-content
+   screenshots (cited answer, Roman Urdu, summary, quiz result — need the key; the
+   offline set of 9 was captured 4 Dec 2026), hosted Postgres (owner account,
+   PRD §20.3 — local run-through already ✅).
 9. Final review: V1 hackathon rules + V12 licence choice (owner); README completed
    4 Dec 2026 (§21 sections incl. architecture diagram, "How the AI works", env vars,
    roadmap, AI disclosure — owner still writes personal contribution + review text).
@@ -307,10 +352,10 @@ nothing was left running or on disk.
 
 - ✅ Layering respected: pages → services → (ai + db); only providers import SDKs.
 - ✅ No hard-coded model IDs or API keys.
-- ✅ Full test pass: **185 passed / 4 gated-live skipped**, ruff clean, coverage **77 %**
-  ≥ 70 % CI gate.
-- ✅ CI per PRD §18.6 (`.github/workflows/ci.yml`): ruff, `pytest -m "not live"` with
-  `--cov-fail-under=70`, `pip-audit`, gitleaks secret scan.
+- ✅ Full test pass: **186 passed / 6 gated-live deselected**, ruff + `ruff format` + mypy
+  clean, coverage **77 %** ≥ 70 % CI gate.
+- ✅ CI per PRD §18.6 (`.github/workflows/ci.yml`): ruff, `ruff format --check`, mypy,
+  `pytest -m "not live"` with `--cov-fail-under=70`, `pip-audit`, gitleaks secret scan.
 - ✅ §17 error matrix: every row either implemented with the verbatim message or fault-injection
   tested (`tests/integration/test_error_paths.py`).
 - ✅ §18.5 manual QA — offline subset (3 Dec 2026, 15 rows in §4).

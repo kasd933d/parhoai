@@ -16,12 +16,16 @@ Numbering follows PRD §22.
 - [x] M7 — Explanation mode + Study Mode (topics, mastery, revision Q&A, next-topic, explain panel)
 - [x] M8 — Dashboard, Settings, UI polish (24 AppTest UI cases + manual browser sweep; screenshots pending live UI pass)
 - [ ] M9 — Hardening & deployment
-  - [x] Full test suite green: **185 passed** (ruff clean, 4 Dec 2026)
+  - [x] Full test suite green: **186 passed** (ruff + format + mypy clean, 4 Dec 2026)
   - [x] Coverage ≥ 70 %: **77 %** with `--cov-fail-under=70` (CI gate)
-  - [x] CI workflow per PRD §18.6 (`.github/workflows/ci.yml`: ruff, pytest `-m "not live"`, pip-audit, gitleaks)
+  - [x] CI workflow per PRD §18.6 (`.github/workflows/ci.yml`: ruff, `ruff format --check`, pytest `-m "not live"`, pip-audit, gitleaks)
+  - [x] Formatter adopted (PRD §18.1): `ruff format` applied repo-wide 4 Dec 2026 + CI format gate
+  - [x] `mypy --ignore-missing-imports` (basic, PRD §18.1): **0 errors in 63 files** (4 Dec 2026) — fixed for real, no ignores added; found + fixed a genuine `None < 0` TypeError bug in `quiz_service.submit` (regression test added)
+  - [x] Layering audit vs PRD §12.3 (4 Dec 2026): `pages/` no longer import `app.db.*` (Dashboard/Quizzes/Study/Settings refactored onto `quiz_service.stats`/`history_rows`, `study_service.get_topic`, `document_service.count_documents`/`delete_all_documents`, `auth_service.get_preferences`/`save_preferences`); `ui/sidebar.py` + `ui/state.get_default_style` also off the DB; services import no Streamlit; AI SDKs only in `ai/providers/*`; `core/` imports nothing above it
+  - [x] `tests/security/` folder (PRD §19): `test_security.py` moved there (16 tests)
   - [x] `pip-audit` run: no known vulnerabilities
   - [x] Secret scan: manual pattern scan clean (no `AIza`/`sk-`/`ghp_`/`AKIA` anywhere); gitleaks job in CI (no local binary)
-  - [x] Live AI test suite (`tests/live/`, gated by `RUN_LIVE=1` + key, deselected in CI) — *executes once key provided*
+  - [x] Live AI test suite (`tests/live/`, gated by `RUN_LIVE=1` + key, deselected in CI) — 6 tests incl. **§18.4.4 prompt-injection** (2 added 4 Dec 2026) — *executes once key provided*
   - [x] §16/§17 error-path audit: fault-injection suite `tests/integration/test_error_paths.py` (15 tests, verbatim §17 messages) + retry/DB-failure fixes (bugs #13/#14)
   - [x] Manual QA per PRD §18.5 — **offline subset** (3 Dec 2026): register, 150-page upload, size caps, delete document, chat/summaries/quiz/study error paths, settings save, delete account (+ cascade test), mobile viewport (390 px, 6 pages), API-key-removed rows
   - [ ] Manual QA per PRD §18.5 — **live AI rows** (EN/Simple EN/Roman Urdu chat, not-found, summaries all modes, quiz difficulties + results, study explanations, internet-disabled timing) — *needs `GOOGLE_API_KEY`*
@@ -80,7 +84,7 @@ Numbering follows PRD §22.
 - [x] Development progress log (`docs/DEVELOPMENT_PROGRESS.md`)
 - [x] Decision log (`docs/DECISIONS.md`)
 - [x] Verification log (`docs/VERIFICATION_LOG.md`)
-- [x] Screenshots folder (`docs/screenshots/` created with required-set manifest; captures pending live UI pass)
+- [x] Screenshots — **9 captured 4 Dec 2026** via `scripts/capture_screenshots.py` (headless Chromium/Playwright; desktop 1280×800 + mobile 390 px) in `docs/screenshots/`: landing, dashboard, upload, chat, summaries, quizzes, study, settings, mobile. **4 AI-content shots (cited answer, Roman Urdu, populated summary, quiz result) pending the live-API pass** — see `docs/screenshots/README.md`
 
 ## Deployment
 
