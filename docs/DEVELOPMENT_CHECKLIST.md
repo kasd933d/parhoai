@@ -102,6 +102,9 @@ Numbering follows PRD §22.
 
 ## Hackathon submission
 
+- [x] `docs/SUBMISSION.md` drafted — all §21 text blocks ready to paste (title, ≤280-char
+  description, problem/solution, AI explanation, demo-video script); ⏳ items flagged for owner
+- [x] `docs/MODEL_EVAL.md` — V5 Roman-Urdu 10-prompt protocol + rubric ready; scores pending key
 - [ ] Repository link (after `git init` + remote)
 - [ ] Demo video (3–5 min)
 - [ ] README reviewed
