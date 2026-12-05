@@ -15,7 +15,7 @@ the design changes. Never guess limits, prices or model IDs.
 | V7 | Free Postgres limits | ⏳ Before M9 deploy (local run-through ✅ 3 Dec 2026; hosted free-tier limits need owner account) |
 | V8 | Streamlit theming capability | ⚠️ Partially verified |
 | V9 | pypdf extraction quality | ✅ Verified with fixtures |
-| V10 | Retrieval threshold tuning | ⏳ eval script at M3/M9 |
+| V10 | Retrieval threshold tuning | ⚠️ Harness built + offline baseline run 4 Dec 2026; real-embedding numbers pending key |
 | V11 | Library versions to pin | ✅ Verified (PyPI, 22 Nov 2026) |
 | V12 | Licence choice | ⏳ Owner decision (MIT proposed) |
 
@@ -131,4 +131,34 @@ settings save (DB-verified), delete account (+ cascade test), mobile viewport
 **Live rows: ⏳ pending `GOOGLE_API_KEY`** — chat EN/Simple EN/Roman Urdu, follow-up and
 not-found questions, summaries in all modes, quiz difficulties + results, study-mode
 explanations, internet-disabled timing. This blocks **V5** (Roman Urdu quality eval) and
-**V10** (retrieval threshold tuning), which need real model output.
+the **real-embedding half of V10** (retrieval threshold tuning), which need real model
+output.
+
+## V10 — Retrieval threshold tuning (harness) ⚠️ offline baseline done
+
+**Script:** `scripts/eval_retrieval.py` (PRD §18.2 / §21) · **Date:** 4 Dec 2026
+
+The eval runs the real `chunk_document` → embed → `retrieve` pipeline over a fixture
+document (8 pages, known facts) with **20 Q/A pairs** (recall@5 ≥ 0.9) and **20
+out-of-doc questions** (≥ 90% must fall below `MIN_SIMILARITY`, i.e. FR-CHAT-4's gate).
+It sweeps `CHUNK_SIZE` ∈ {500, 1000, 1500} × `MIN_SIMILARITY` ∈ {0.15 … 0.55} and exits
+non-zero unless some config meets both targets.
+
+**Offline baseline (deterministic hashed bag-of-words embedder, no key — D16):**
+
+| metric | result |
+|---|---|
+| recall@5 at every swept chunk size | **1.00 (20/20)** ✅ target ≥ 0.90 |
+| out-of-doc below gate @ 0.35 | 0.70 — offline lexical scores are not embedding scores |
+| out-of-doc below gate @ **0.45** | **0.95 (19/20)** ✅ target ≥ 0.90 |
+| best offline config | `chunk_size=1000`, `MIN_SIMILARITY=0.45` (PASS, exit 0) |
+
+**What this proves:** the harness itself (chunker, store, gate, metrics, CLI) works end
+to end and gold facts survive chunking at all three sizes. **What it does not prove:**
+the production default `MIN_SIMILARITY=0.35` — offline bag-of-words scores are lexical
+overlap, not Gemini cosine similarity, so 0.45 offline ≠ 0.45 recommended.
+
+**Remaining for V10 (needs `GOOGLE_API_KEY`):**
+`python scripts/eval_retrieval.py --mode real` (or `--mode auto`), confirm both targets
+at the defaults, and record the tuned `MIN_SIMILARITY` / `CHUNK_SIZE` here. Tests:
+`tests/unit/test_eval_retrieval.py` (12 tests) keep the harness itself green in CI.

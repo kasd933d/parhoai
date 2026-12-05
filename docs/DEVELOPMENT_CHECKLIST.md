@@ -26,6 +26,7 @@ Numbering follows PRD §22.
   - [x] Manual QA per PRD §18.5 — **offline subset** (3 Dec 2026): register, 150-page upload, size caps, delete document, chat/summaries/quiz/study error paths, settings save, delete account (+ cascade test), mobile viewport (390 px, 6 pages), API-key-removed rows
   - [ ] Manual QA per PRD §18.5 — **live AI rows** (EN/Simple EN/Roman Urdu chat, not-found, summaries all modes, quiz difficulties + results, study explanations, internet-disabled timing) — *needs `GOOGLE_API_KEY`*
   - [x] Postgres run-through (PRD §20) — ✅ 3 Dec 2026, PostgreSQL 17.12: `alembic upgrade head` → all 15 tables; `scripts/pg_smoke.py` → **46/46 checks pass** (auth, settings, user scoping, cosine retrieval, chat, quiz/attempts/JSON, summary cache, progress, usage counters, delete-account cascade, cleanup); idempotent re-run also green
+  - [x] Retrieval eval harness (V10, PRD §18.2) — `scripts/eval_retrieval.py`: 20 Q/A recall@5 + out-of-doc gate sweep over `CHUNK_SIZE`×`MIN_SIMILARITY`; offline baseline **recall@5 = 1.00**, best offline config 1000/0.45; 12 tests in `tests/unit/test_eval_retrieval.py` — *real-embedding run pending key*
   - [ ] Public deploy + demo assets — *needs hosting account*
 - [ ] M10 — [Stretch] BM25/MMR/persistent login/streaming (only if time remains)
 

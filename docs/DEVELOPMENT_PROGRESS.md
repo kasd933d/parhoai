@@ -1,6 +1,6 @@
 # Development Progress — ParhoAI
 
-**Last updated:** 3 Dec 2026 · **Current phase:** Phase 9 (M9 hardening) — 173 tests green, coverage 76.30%, §18.5 manual QA (offline subset) passed
+**Last updated:** 4 Dec 2026 · **Current phase:** Phase 9 (M9 hardening) — 185 tests green, coverage 77%, §18.5 manual QA (offline subset) passed, V10 eval harness built
 
 ## 1. Milestones
 
@@ -17,7 +17,7 @@ Numbering follows PRD §22 exactly.
 | M6 | Quiz generator | ✅ Built | `services/quiz_service.py`, `pages/5_Quizzes.py`, `tests/integration/test_quiz_flow.py`, `tests/unit/test_quiz_validation.py` |
 | M7 | Explanation mode + Study Mode | ✅ Built | `services/study_service.py`, `services/explain_service.py`, `pages/6_Study_Mode.py`, `tests/unit/test_mastery.py` |
 | M8 | Dashboard, Settings, UI polish | ✅ Done | 24 AppTest cases (`tests/ui/test_pages.py`) cover the auth gate, all 7 pages, sidebar and validation paths; manual browser sweep passed 29 Nov; **screenshots still pending** (needs live UI pass) |
-| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **76.30 %** ✅; live-test suite `tests/live/` ✅ (gated); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4); Postgres run-through ✅ (3 Dec 2026, PostgreSQL 17.12, 46/46 checks — see §4)**. **Still to do:** live AI rows of §18.5 (needs key), deploy, demo assets, screenshots |
+| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **77 %** ✅; live-test suite `tests/live/` ✅ (gated); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4); Postgres run-through ✅ (3 Dec 2026, PostgreSQL 17.12, 46/46 checks — see §4); V10 retrieval-eval harness ✅ (`scripts/eval_retrieval.py`, offline baseline recall@5 = 1.00, see §4)**. **Still to do:** live AI rows of §18.5 + real-embedding V10 run (needs key), deploy, demo assets, screenshots |
 | M10 | [Stretch] BM25/MMR/persistent login/streaming | ⬜ Not started | Only if time remains (PRD §22) |
 
 ## 2. Decisions
@@ -152,6 +152,16 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D14). Summary:
 | `.\.venv\Scripts\python.exe -m pytest tests/unit/test_auth_service.py -q` | **12 passed** (incl. new account-cascade test) |
 | `DATABASE_URL=postgresql+psycopg://… .\.venv\Scripts\python.exe scripts/pg_smoke.py` | **46/46 checks passed** (PostgreSQL 17.12: `0001_initial` + full round-trip + cascade), exit 0 — idempotent re-run also 46/46 |
 | `.\.venv\Scripts\python.exe -m ruff check scripts/pg_smoke.py` | **All checks passed** (exit 0) |
+
+**V10 retrieval-eval run (4 Dec 2026, offline mode):**
+
+| Command | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe scripts/eval_retrieval.py --mode offline` | **PASS, exit 0** — recall@5 **1.00** at chunk sizes 500/1000/1500; out-of-doc below gate 0.95 at 0.45; best offline config 1000/0.45 (real-embedding run pending key) |
+| `.\.venv\Scripts\python.exe scripts/eval_retrieval.py --mode auto --json …` | auto-fallback to offline (no key), valid JSON written, exit 0 |
+| `.\.venv\Scripts\python.exe -m pytest tests/unit/test_eval_retrieval.py -q` | **12 passed** |
+| `.\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` | **185 passed, 4 skipped (live)**, total coverage **77 %** (CI gate 70 %, exit 0) |
+| `.\.venv\Scripts\python.exe -m ruff check app tests scripts migrations` | **All checks passed** (exit 0) |
 
 Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
 
@@ -295,7 +305,7 @@ nothing was left running or on disk.
 
 - ✅ Layering respected: pages → services → (ai + db); only providers import SDKs.
 - ✅ No hard-coded model IDs or API keys.
-- ✅ Full test pass: **173 passed / 4 gated-live deselected**, ruff clean, coverage **76.30 %**
+- ✅ Full test pass: **185 passed / 4 gated-live skipped**, ruff clean, coverage **77 %**
   ≥ 70 % CI gate.
 - ✅ CI per PRD §18.6 (`.github/workflows/ci.yml`): ruff, `pytest -m "not live"` with
   `--cov-fail-under=70`, `pip-audit`, gitleaks secret scan.
