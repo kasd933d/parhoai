@@ -46,6 +46,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.ai.rag.chunker import chunk_document  # noqa: E402
+from app.ai.rag.ranking import RerankOptions  # noqa: E402
 from app.ai.rag.retriever import (  # noqa: E402
     RetrievedChunk,
     make_in_memory_store,
@@ -279,8 +280,14 @@ def evaluate_config(
     chunk_size: int,
     min_similarity: float,
     top_k: int = TOP_K,
+    hybrid: bool = False,
 ) -> ConfigResult:
-    """Chunk the fixture at ``chunk_size``, embed, and score both targets."""
+    """Chunk the fixture at ``chunk_size``, embed, and score both targets.
+
+    ``hybrid`` measures the M10 BM25+cosine fusion (``--hybrid``) on the
+    recall target only: the out-of-doc gate runs on cosine scores *before*
+    fusion, so hybrid cannot change it.
+    """
     settings = get_settings()
     # Evaluate chunking at the requested size without mutating global config:
     # chunk_document reads size/overlap from settings each call, so we point
@@ -315,7 +322,8 @@ def evaluate_config(
     miss_details: list[dict[str, Any]] = []
     for question, answer, page in QA_PAIRS:
         qvec = embedder.embed_query(question)
-        results = store.search(doc_id, qvec, top_k)
+        opts = RerankOptions(hybrid=True, query_text=question, mmr_lambda=1.0) if hybrid else None
+        results = store.search(doc_id, qvec, top_k, opts)
         gold = _gold_chunks(chunks, answer)
         if not gold:
             miss_details.append({"question": question, "error": "answer not in any chunk"})
@@ -361,16 +369,18 @@ def evaluate_config(
             "misses": miss_details,
             "out_of_doc_scores": [round(s, 3) for s in out_scores],
             "out_of_doc_max": round(max(out_scores), 3) if out_scores else 0.0,
-            "gold_top1_pages": _top1_pages(embedder, store, doc_id, chunks),
+            "hybrid": hybrid,
+            "gold_top1_pages": _top1_pages(embedder, store, doc_id, chunks, hybrid=hybrid),
         },
     )
 
 
-def _top1_pages(embedder, store, doc_id, chunks) -> list[int]:
+def _top1_pages(embedder, store, doc_id, chunks, hybrid: bool = False) -> list[int]:
     """Page of the top-1 chunk for each QA question (citation sanity)."""
     pages: list[int] = []
     for question, _answer, _page in QA_PAIRS:
-        results = store.search(doc_id, embedder.embed_query(question), 1)
+        opts = RerankOptions(hybrid=True, query_text=question, mmr_lambda=1.0) if hybrid else None
+        results = store.search(doc_id, embedder.embed_query(question), 1, opts)
         pages.append(results[0].page_start if results else -1)
     return pages
 
@@ -388,12 +398,15 @@ def run_sweep(
     *,
     chunk_sizes: list[int],
     min_similarities: list[float],
+    hybrid: bool = False,
 ) -> list[ConfigResult]:
     """Evaluate every (chunk_size, min_similarity) combination."""
     results: list[ConfigResult] = []
     for size in chunk_sizes:
         for gate in min_similarities:
-            results.append(evaluate_config(embedder, chunk_size=size, min_similarity=gate))
+            results.append(
+                evaluate_config(embedder, chunk_size=size, min_similarity=gate, hybrid=hybrid)
+            )
     return results
 
 
@@ -417,6 +430,7 @@ def format_report(
     mode: str,
     embedder_label: str,
     chosen: ConfigResult | None,
+    hybrid: bool = False,
 ) -> str:
     """Human-readable report (stdout + optional JSON companion)."""
     lines: list[str] = []
@@ -424,6 +438,7 @@ def format_report(
     lines.append("ParhoAI retrieval eval - PRD 18.2 / V10")
     lines.append("=" * 72)
     lines.append(f"embedder mode : {mode} ({embedder_label})")
+    lines.append(f"BM25 hybrid   : {'on (M10 fusion measured)' if hybrid else 'off'}")
     lines.append(
         f"fixture       : {len(FIXTURE_PAGES)} pages, {len(QA_PAIRS)} Q/A pairs, "
         f"{len(OUT_OF_DOC_QUESTIONS)} out-of-doc questions"
@@ -478,10 +493,12 @@ def results_to_json(
     mode: str,
     embedder_label: str,
     chosen: ConfigResult | None,
+    hybrid: bool = False,
 ) -> dict[str, Any]:
     return {
         "mode": mode,
         "embedder": embedder_label,
+        "hybrid": hybrid,
         "targets": {
             "recall_at_5": TARGET_RECALL_AT_5,
             "out_of_doc_below": TARGET_OUT_OF_DOC_BELOW,
@@ -539,6 +556,11 @@ def main(argv: list[str] | None = None) -> int:
         help="MIN_SIMILARITY gates to sweep",
     )
     parser.add_argument("--json", type=Path, default=None, help="write results JSON to this path")
+    parser.add_argument(
+        "--hybrid",
+        action="store_true",
+        help="measure M10 BM25+cosine fusion on the recall target (PRD §13.4)",
+    )
     args = parser.parse_args(argv)
 
     embedder, label = resolve_embedder(args.mode)
@@ -546,14 +568,19 @@ def main(argv: list[str] | None = None) -> int:
         embedder,
         chunk_sizes=args.chunk_sizes,
         min_similarities=args.min_similarities,
+        hybrid=args.hybrid,
     )
     chosen = best_config(results)
-    report = format_report(results, mode=args.mode, embedder_label=label, chosen=chosen)
+    report = format_report(
+        results, mode=args.mode, embedder_label=label, chosen=chosen, hybrid=args.hybrid
+    )
     print(report)
 
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        payload = results_to_json(results, mode=args.mode, embedder_label=label, chosen=chosen)
+        payload = results_to_json(
+            results, mode=args.mode, embedder_label=label, chosen=chosen, hybrid=args.hybrid
+        )
         args.json.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         print(f"\nJSON written to {args.json}")
 

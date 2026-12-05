@@ -251,7 +251,7 @@ def _topic_context(document_id: uuid.UUID, topic_name: str, pages: list[tuple[in
 
         embedder = get_embedder()
         vec = embedder.embed_query(topic_name)
-        chunks = retrieve(document_id, vec, top_k=8, min_similarity=0.0)
+        chunks = retrieve(document_id, vec, top_k=8, min_similarity=0.0, query_text=topic_name)
         if chunks:
             return "\n\n".join(f"[p.{c.page_start}] {c.text}" for c in chunks)
     except Exception:  # noqa: BLE001 - fall back to stratified sampling

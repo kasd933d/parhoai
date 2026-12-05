@@ -68,6 +68,15 @@ class Settings(BaseSettings):
     top_k: int = Field(default=5, ge=1, le=20)
     min_similarity: float = Field(default=0.35, ge=0.0, le=1.0)
 
+    # --- Retrieval stretch features (PRD §13.4, milestone M10) ---
+    #: MMR diversity: 1.0 = off (pure cosine); < 1.0 penalises near-duplicates.
+    retrieval_mmr_lambda: float = Field(default=0.7, ge=0.0, le=1.0)
+    #: BM25 keyword fusion for exact-term queries (PRD: only if retrieval
+    #: tests show misses — offline eval currently reports none, so default off).
+    retrieval_hybrid: bool = False
+    #: Cosine top-N considered when re-ranking (MMR/fusion candidate pool).
+    retrieval_candidate_pool: int = Field(default=30, ge=5, le=200)
+
     # --- Ingestion thresholds (PRD §10.2) ---
     min_total_chars: int = Field(default=200, ge=0)
     min_page_chars: int = Field(default=50, ge=0)

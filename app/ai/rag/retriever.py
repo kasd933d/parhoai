@@ -3,6 +3,10 @@
 A document has ≤ ~600 chunks, so brute-force dot product on L2-normalised
 float32 vectors takes milliseconds — no vector DB needed. The
 :class:`VectorStore` interface allows a pgvector/Chroma implementation later.
+
+M10 stretch (PRD §13.4): searches accept optional :class:`RerankOptions` for
+MMR diversity re-ranking and BM25 keyword fusion — both applied *after* the
+relevance gate so FR-CHAT-4 behaviour is unchanged.
 """
 
 from __future__ import annotations
@@ -14,6 +18,7 @@ from typing import Protocol
 
 import numpy as np
 
+from app.ai.rag.ranking import RerankOptions, rank_candidates
 from app.core.config import get_settings
 from app.core.types import SourceCitation
 from app.db.engine import session_scope
@@ -40,7 +45,11 @@ class VectorStore(Protocol):
     """Storage + search contract for embeddings (PRD §12.1)."""
 
     def search(
-        self, document_id: uuid.UUID, query_vector: Sequence[float], top_k: int
+        self,
+        document_id: uuid.UUID,
+        query_vector: Sequence[float],
+        top_k: int,
+        options: RerankOptions | None = None,
     ) -> list[RetrievedChunk]:
         """Return the top-k most similar chunks for a document."""
         ...
@@ -50,7 +59,11 @@ class SqlNumpyVectorStore:
     """Loads a document's chunks from SQL and ranks them with NumPy."""
 
     def search(
-        self, document_id: uuid.UUID, query_vector: Sequence[float], top_k: int
+        self,
+        document_id: uuid.UUID,
+        query_vector: Sequence[float],
+        top_k: int,
+        options: RerankOptions | None = None,
     ) -> list[RetrievedChunk]:
         with session_scope() as session:
             rows = chunks_repo.get_all_for_document(session, document_id)
@@ -66,7 +79,7 @@ class SqlNumpyVectorStore:
                 query = query / qnorm
             # Cosine similarity == dot product for normalised vectors.
             scores = matrix @ query
-            order = np.argsort(-scores)[:top_k]
+            order = rank_candidates(matrix, query, scores, [r.text for r in rows], top_k, options)
             return [
                 RetrievedChunk(
                     chunk_id=str(rows[i].id),
@@ -101,7 +114,11 @@ class InMemoryVectorStore:
             self._matrix = self._matrix / norms
 
     def search(
-        self, document_id: uuid.UUID, query_vector: Sequence[float], top_k: int
+        self,
+        document_id: uuid.UUID,
+        query_vector: Sequence[float],
+        top_k: int,
+        options: RerankOptions | None = None,
     ) -> list[RetrievedChunk]:
         if not self._chunks:
             return []
@@ -110,7 +127,9 @@ class InMemoryVectorStore:
         if qnorm > 0:
             query = query / qnorm
         scores = self._matrix @ query
-        order = np.argsort(-scores)[:top_k]
+        order = rank_candidates(
+            self._matrix, query, scores, [c.text for c in self._chunks], top_k, options
+        )
         return [
             RetrievedChunk(
                 chunk_id=self._chunks[i].chunk_id,
@@ -137,17 +156,29 @@ def retrieve(
     store: VectorStore | None = None,
     top_k: int | None = None,
     min_similarity: float | None = None,
+    query_text: str | None = None,
 ) -> list[RetrievedChunk]:
     """Retrieve top-k chunks, applying the relevance gate (PRD §13.4).
 
     Chunks scoring below ``min_similarity`` are dropped — the chat service then
     answers with the not-found template instead of hallucinating (FR-CHAT-4).
+
+    M10 stretch features come from settings: ``RETRIEVAL_MMR_LAMBDA`` (< 1.0
+    enables MMR diversity re-ranking) and ``RETRIEVAL_HYBRID`` (BM25 keyword
+    fusion — needs ``query_text``, the standalone query).
     """
     settings = get_settings()
     k = top_k if top_k is not None else settings.top_k
     gate = min_similarity if min_similarity is not None else settings.min_similarity
+    options = RerankOptions(
+        mmr_lambda=settings.retrieval_mmr_lambda,
+        hybrid=settings.retrieval_hybrid,
+        query_text=query_text,
+        candidate_pool=settings.retrieval_candidate_pool,
+        min_score=gate,
+    )
     vector_store = store or SqlNumpyVectorStore()
-    results = vector_store.search(document_id, query_vector, k)
+    results = vector_store.search(document_id, query_vector, k, options)
     return [r for r in results if r.score >= gate]
 
 

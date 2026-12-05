@@ -58,7 +58,7 @@ def explain(
     embedder = get_embedder()
     with rate_limit_service.timed_usage(user_id, "embed", embedder.name):
         query_vec = embedder.embed_query(concept)
-    chunks = retrieve(document_id, query_vec)
+    chunks = retrieve(document_id, query_vec, query_text=concept)
 
     if not chunks:
         return Explanation(not_found_message(style), [], found=False)

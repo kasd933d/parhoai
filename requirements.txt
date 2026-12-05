@@ -8,6 +8,8 @@ python-dotenv==1.2.4
 bcrypt==5.0.0
 pypdf==7.1.1
 numpy==2.5.5
+# BM25 keyword scoring for the M10 hybrid retrieval fusion (PRD 13.4/21)
+rank_bm25==0.2.2
 google-genai==3.6.1
 openai==3.57.0
 # tenacity is pulled in transitively by google-genai (<9.2.0); retry logic is
