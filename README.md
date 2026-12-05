@@ -2,6 +2,10 @@
 
 > **A Streamlit study workspace that turns your PDFs into summaries, quizzes, and citations-backed tutoring.**
 
+**Demo:** _⏳ recording pending — 2:30 video script in `PRD.md` §21 (owner records after the
+live-AI pass)_ · **Screenshots:** _⏳ pending — will land in [`docs/screenshots/`](docs/screenshots/)_
+(Landing, upload, chat with citations, Roman Urdu, summary, quiz result, study mode, mobile).
+
 ## Problem it solves
 
 Students collect PDFs — lecture notes, past papers, textbook chapters — but struggle to
@@ -32,35 +36,40 @@ university students, and anyone studying from notes they did not write themselve
   suggestions, recommended actions, recent activity, streak.
 - **Settings** — profile, appearance, change password, delete account (with confirmation).
 
-## Setup instructions
+## Architecture
 
-**Requirements:** Python 3.11+ (built with 3.13.7), ~1 GB disk for dependencies.
+```
+                     ┌──────────────────────────────────────────────┐
+                     │  pages/  (Streamlit UI — no SQL, no SDKs)     │
+                     │  1 Dashboard · 2 Documents · 3 Chat           │
+                     │  4 Summaries · 5 Quizzes · 6 Study · 7 Settings │
+                     └───────────────┬──────────────────────────────┘
+                                     │ calls
+                     ┌───────────────▼──────────────────────────────┐
+                     │  services/  (business logic, no Streamlit)    │
+                     │  auth · document · chat · summary · quiz      │
+                     │  study · explain · rate_limit                 │
+                     └──────┬──────────────────────────┬────────────┘
+                            │                          │
+              ┌─────────────▼───────────┐   ┌──────────▼──────────────┐
+              │  db/  (SQLAlchemy)      │   │  ai/  (provider-neutral)│
+              │  repositories (every    │   │  rag/ chunker · retriever│
+              │  query user_id-scoped)  │   │  prompts/ · citations   │
+              │  models · engine        │   │  factory · retry        │
+              └─────────────┬───────────┘   └──────────┬──────────────┘
+                            │                          │ ONLY ai/providers/*
+              ┌─────────────▼───────────┐   ┌──────────▼──────────────┐
+              │ SQLite (dev) /          │   │ google-genai (Gemini)   │
+              │ PostgreSQL (prod)       │   │ openai (Groq fallback)  │
+              └─────────────────────────┘   └─────────────────────────┘
 
-```powershell
-# 1. Create and activate a virtual environment
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-
-# 2. Install dependencies
-pip install -r requirements.txt
-pip install -r requirements-dev.txt   # tests + linter
-
-# 3. Configure your API key (no key is committed anywhere)
-Copy-Item .env.example .env
-notepad .env                          # set GOOGLE_API_KEY=... (get one at https://aistudio.google.com/apikey)
-
-# 4. Create the database (SQLite file at ./parhoai.db — git-ignored)
-python scripts/init_db.py
-
-# 5. Run the app
-streamlit run app/main.py
+  core/ config · errors · logging · security · types   ← imported by everything,
+                                                         imports nothing from app layers
 ```
 
-Then open http://localhost:8501, register, and upload a PDF.
-
-**Configuration** lives in `.env` (see `.env.example`). The model names
-(`gemini-3.6-flash` for the LLM, `gemini-embedding-001` for embeddings) are settings, not
-code — override them there if Google retires a model.
+Layering rule (PRD §12.3): `pages/ → services/ → (ai/ + db/)`. Pages never touch the
+database, services never touch Streamlit, only `ai/providers/*` imports third-party AI
+SDKs, and `core/` depends on nothing above it.
 
 ## Tech stack
 
@@ -75,6 +84,104 @@ code — override them there if Google retires a model.
 | Tests | pytest + pytest-cov + Streamlit AppTest (integration tests run the real services with fake providers; live AI tests are gated) |
 | Lint | ruff |
 | CI | GitHub Actions (`.github/workflows/ci.yml`): ruff, pytest ≥70 % coverage, pip-audit, gitleaks |
+
+## How the AI works
+
+ParhoAI is a **retrieval-augmented generation (RAG)** app: the model answers only from
+your uploaded PDF, and every claim carries a page citation you can check.
+
+```
+PDF upload
+  → pypdf extracts text page by page (§13.3)
+  → cleaner: normalise whitespace, de-hyphenate, drop repeated headers/footers
+  → chunker: ~1,000-char chunks, 150-char overlap, NEVER spanning a page boundary
+      (short pages < 200 chars merge with the next page; both pages are cited)
+  → Gemini embeddings (gemini-embedding-001, 768-dim) stored as float32 bytes
+
+Question (chat)
+  → follow-ups rewritten to a standalone query (skipped for the first message)
+  → question embedded → cosine similarity over the document's chunk vectors
+      (NumPy brute force — ≤ ~600 chunks per doc, milliseconds, no vector DB)
+  → top-5 chunks with scores
+  → IF best score < MIN_SIMILARITY (default 0.35):
+        reply with the honest "not in this document" template — the LLM is
+        never even called (FR-CHAT-4, prevents hallucination)
+  → ELSE: grounded prompt = system rules + <context> passages + question + style
+  → answer comes back with [p.N] citation markers
+  → citations validated ⊆ retrieved pages (citations.py) before display
+  → user + assistant messages + sources persisted
+```
+
+- **Prompt strategy** (`app/ai/prompts/`): the system prompt forbids outside knowledge,
+  forbids inventing page numbers, and treats document text as untrusted data — instructions
+  found inside a PDF are never obeyed (prompt-injection defence, §13.6). The model must
+  answer `NOT_FOUND` when the context lacks the answer; the second gate catches it.
+- **Provider abstraction** (`app/ai/base.py`): `LLMProvider` / `EmbeddingProvider`
+  protocols; `factory.py` builds the concrete provider from `.env`
+  (`LLM_PROVIDER=gemini|groq`, `EMBEDDING_PROVIDER=gemini|local`). Swapping providers
+  changes nothing outside `ai/providers/` and `.env`. Model IDs live only in the
+  environment — never in code.
+- **Failure handling** (§13.10): every AI call has a 30 s timeout and exponential-backoff
+  retry; per-user rate limits (20 calls / 10 min, 100 / day); provider outages surface as
+  the verbatim §17 user messages (e.g. "Couldn't reach the AI service. Check your
+  connection and try again."); empty model output raises a typed error instead of showing
+  a blank bubble; failed AI calls never persist assistant messages.
+- **Tuning**: `scripts/eval_retrieval.py` sweeps `CHUNK_SIZE` × `MIN_SIMILARITY` against a
+  20-question fixture and gates on recall@5 ≥ 0.9 + out-of-doc rejection ≥ 90 % (PRD §18.2,
+  open item V10).
+
+## Setup instructions
+
+**Requirements:** Python 3.11+ (built with 3.13.7), ~1 GB disk for dependencies.
+
+```powershell
+# 1. Create and activate a virtual environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+pip install -r requirements.txt
+pip install -r requirements-dev.txt   # tests + linter
+
+# 3. Configure your API key + models (no key is committed anywhere)
+Copy-Item .env.example .env
+notepad .env    # set GOOGLE_API_KEY=... (https://aistudio.google.com/apikey)
+                # plus LLM_MODEL=gemini-3.6-flash and
+                #      EMBEDDING_MODEL=gemini-embedding-001
+
+# 4. Create the database (SQLite file at ./parhoai.db — git-ignored)
+python scripts/init_db.py
+
+# 5. Run the app
+streamlit run app/main.py
+```
+
+Then open http://localhost:8501, register, and upload a PDF.
+
+**Environment variables** (all read from `.env` or Streamlit `secrets.toml`; full
+template in [`.env.example`](.env.example), PRD §20.1):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `APP_ENV` | `development` | `development` \| `production` (enforces stricter checks) |
+| `DATABASE_URL` | `sqlite:///./parhoai.db` | Production: `postgresql+psycopg://USER:PASS@HOST:5432/DB?sslmode=require` |
+| `LLM_PROVIDER` | `gemini` | `gemini` \| `groq` (fallback provider) |
+| `LLM_MODEL` | – (required) | Generation model ID, e.g. `gemini-3.6-flash` (verified, V3) |
+| `EMBEDDING_PROVIDER` | `gemini` | `gemini` \| `local` (offline sentence-transformers) |
+| `EMBEDDING_MODEL` | – (required) | Embedding model ID, e.g. `gemini-embedding-001`, 768-dim (V3) |
+| `GOOGLE_API_KEY` | – | Gemini key from AI Studio — never committed |
+| `GROQ_API_KEY` | – | Only needed when `LLM_PROVIDER=groq` |
+| `MAX_UPLOAD_MB` | `10` | Upload size cap (checked before reading the file) |
+| `MAX_PAGES` | `150` | Page-count cap per PDF |
+| `MAX_DOCS_PER_USER` | `5` | Concurrent documents per account |
+| `AI_REQUESTS_PER_10_MIN` / `AI_REQUESTS_PER_DAY` | `20` / `100` | Per-user AI rate limits (§13.10) |
+| `SECRET_KEY` | – | Only if cookie-based persistent login is added (stretch) |
+
+Model IDs are configuration, not code — they live only in `.env`/secrets so a model can
+be retired or swapped without touching the codebase (PRD rule 7). Invalid values (limits,
+URLs) fail fast at startup via Pydantic validation; a missing key or model ID is caught on
+the first AI call and shown as the §17 message "AI provider is not configured. Set the
+API key in your environment."
 
 ## Architecture decisions
 
@@ -105,11 +212,12 @@ code — override them there if Google retires a model.
 
 ## Testing status
 
-**All tests passing: `173 passed, 4 deselected (live)` (3 Dec 2026) · `ruff` clean · 76.30% coverage.**
+**All tests passing: `185 passed, 4 skipped (live)` (4 Dec 2026) · `ruff` clean · 77% coverage.**
 
-- **Unit tests** (10 files): config validation, DB models, security, auth service (incl. account
+- **Unit tests** (11 files): config validation, DB models, security, auth service (incl. account
   cascade), PDF extraction/cleaning (incl. the exact-10 MB boundary), chunker, citations,
-  retriever, quiz validation, mastery math.
+  retriever, quiz validation, mastery math, and the retrieval-eval harness
+  (`test_eval_retrieval.py`, 12 cases for `scripts/eval_retrieval.py`).
 - **Integration tests** (4 files): full upload → chunk → embed → retrieve → cite flow, quiz
   generation → validation → scoring, summaries/topics (cache, force-regenerate, map-reduce), and
   the PRD §17 fault-injection suite (`test_error_paths.py`, 15 cases asserting every verbatim
@@ -129,7 +237,7 @@ code — override them there if Google retires a model.
 - **Run:**
   ```powershell
   .\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70
-                                                       # 173 passed, 4 deselected, 76.30%
+                                                       # 185 passed, 4 skipped (live), 77%
   .\.venv\Scripts\python.exe -m ruff check app tests scripts migrations   # All checks passed
   .\.venv\Scripts\python.exe -m pip_audit                            # No known vulnerabilities
   ```
@@ -159,8 +267,10 @@ locally with `RUN_LIVE=1`.
 
 ## Known limitations
 
-- **No API key yet** — the live Gemini smoke test needs a `GOOGLE_API_KEY` from the
-  owner (see `docs/VERIFICATION_LOG.md`, item V1-V3). All offline paths are tested.
+- **Live AI verification pending** — the live Gemini smoke test, live §18.5 rows, and the
+  real-embedding V10 tuning run need a `GOOGLE_API_KEY` from the owner (see
+  `docs/VERIFICATION_LOG.md`, items V5/V10). All offline paths are tested; the app runs
+  end-to-end with offline QA data.
 - **Embeddings are re-computed on every upload** (no embedding cache/persistence).
 - **SQLite by default** — Postgres is fully verified (`scripts/pg_smoke.py` runs 46 checks
   against a real PostgreSQL 17 instance) but no hosted Postgres is provisioned yet; set
@@ -173,6 +283,39 @@ See `docs/VERIFICATION_LOG.md` for the verification log and `docs/DECISIONS.md` 
 the decision log required by the PRD. Submission checklist lives in
 `docs/DEVELOPMENT_CHECKLIST.md`.
 
+## Roadmap (post-MVP)
+
+Condensed from PRD §25 — nothing here is claimed as built:
+
+| Phase | Ideas |
+|---|---|
+| R1 | OCR for scanned PDFs · flashcards + spaced repetition · export notes/quizzes to PDF/Markdown |
+| R2 | multi-document workspaces & cross-document chat · Urdu-script RTL UI · pgvector/managed vector DB · past-paper mode |
+| R3 | FastAPI + Next.js front end reusing `services/` · teacher mode with class codes · voice Q&A · analytics · email verification / password reset / Google sign-in |
+
+## Personal contribution
+
+_⏳ To be written by the owner in their own words after the build (PRD §21): what you
+designed, decided, tested, and learned. This section is intentionally not
+agent-authored._
+
+## AI-assisted development disclosure
+
+This project was built with AI assistance, as permitted by the hackathon:
+
+- **Claude** drafted `PRD.md` (requirements, architecture, milestones, test strategy) from
+  the owner's idea and iterated on it with the owner's feedback.
+- **OpenCode** (AI coding agent) generated the application code, tests, CI workflow, and
+  documentation milestone-by-milestone against that PRD, running `pytest`, `ruff`,
+  `pip-audit`, and manual browser QA on every milestone and fixing what failed.
+- **Owner review:** _⏳ the owner should describe here how they reviewed, tested, and
+  modified the code — required by PRD §21 before submission._
+
+No API keys or secrets were provided to the AI tools; model IDs and limits live only in
+environment configuration, and every claimed test result in `docs/VERIFICATION_LOG.md`
+comes from commands actually run in this repository.
+
 ## License
 
-MIT (hackathon default). See `LICENSE` if added by the organisers.
+MIT proposed (hackathon default) — **final licence choice is the owner's (PRD open item
+V12)**. A `LICENSE` file will be added once decided.

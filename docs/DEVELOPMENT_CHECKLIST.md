@@ -16,8 +16,8 @@ Numbering follows PRD §22.
 - [x] M7 — Explanation mode + Study Mode (topics, mastery, revision Q&A, next-topic, explain panel)
 - [x] M8 — Dashboard, Settings, UI polish (24 AppTest UI cases + manual browser sweep; screenshots pending live UI pass)
 - [ ] M9 — Hardening & deployment
-  - [x] Full test suite green: **173 passed** (ruff clean, 3 Dec 2026)
-  - [x] Coverage ≥ 70 %: **76.30 %** with `--cov-fail-under=70` (CI gate)
+  - [x] Full test suite green: **185 passed** (ruff clean, 4 Dec 2026)
+  - [x] Coverage ≥ 70 %: **77 %** with `--cov-fail-under=70` (CI gate)
   - [x] CI workflow per PRD §18.6 (`.github/workflows/ci.yml`: ruff, pytest `-m "not live"`, pip-audit, gitleaks)
   - [x] `pip-audit` run: no known vulnerabilities
   - [x] Secret scan: manual pattern scan clean (no `AIza`/`sk-`/`ghp_`/`AKIA` anywhere); gitleaks job in CI (no local binary)
@@ -27,6 +27,7 @@ Numbering follows PRD §22.
   - [ ] Manual QA per PRD §18.5 — **live AI rows** (EN/Simple EN/Roman Urdu chat, not-found, summaries all modes, quiz difficulties + results, study explanations, internet-disabled timing) — *needs `GOOGLE_API_KEY`*
   - [x] Postgres run-through (PRD §20) — ✅ 3 Dec 2026, PostgreSQL 17.12: `alembic upgrade head` → all 15 tables; `scripts/pg_smoke.py` → **46/46 checks pass** (auth, settings, user scoping, cosine retrieval, chat, quiz/attempts/JSON, summary cache, progress, usage counters, delete-account cascade, cleanup); idempotent re-run also green
   - [x] Retrieval eval harness (V10, PRD §18.2) — `scripts/eval_retrieval.py`: 20 Q/A recall@5 + out-of-doc gate sweep over `CHUNK_SIZE`×`MIN_SIMILARITY`; offline baseline **recall@5 = 1.00**, best offline config 1000/0.45; 12 tests in `tests/unit/test_eval_retrieval.py` — *real-embedding run pending key*
+  - [x] README complete per PRD §21 — tagline, demo/screenshots placeholders, features, architecture diagram, tech stack, "How the AI works" (RAG pipeline), setup, env-var table, tests, limitations, roadmap, AI-assisted-development disclosure; *personal-contribution + owner-review text left for the owner*
   - [ ] Public deploy + demo assets — *needs hosting account*
 - [ ] M10 — [Stretch] BM25/MMR/persistent login/streaming (only if time remains)
 
@@ -79,7 +80,7 @@ Numbering follows PRD §22.
 - [x] Development progress log (`docs/DEVELOPMENT_PROGRESS.md`)
 - [x] Decision log (`docs/DECISIONS.md`)
 - [x] Verification log (`docs/VERIFICATION_LOG.md`)
-- [x] Screenshots folder (`screenshots/` created; captures pending UI smoke run)
+- [x] Screenshots folder (`docs/screenshots/` created with required-set manifest; captures pending live UI pass)
 
 ## Deployment
 

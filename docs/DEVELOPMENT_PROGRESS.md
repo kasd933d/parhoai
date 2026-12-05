@@ -299,7 +299,9 @@ nothing was left running or on disk.
    (V5, V10); then finish the live rows of §18.5.
 8. Remaining M9 items: deploy + demo assets (needs hosting account), screenshots (needs a
    live UI pass), hosted Postgres (owner account, PRD §20.3 — local run-through already ✅).
-9. Final review: V1 hackathon rules + V12 licence choice (owner), README pass.
+9. Final review: V1 hackathon rules + V12 licence choice (owner); README completed
+   4 Dec 2026 (§21 sections incl. architecture diagram, "How the AI works", env vars,
+   roadmap, AI disclosure — owner still writes personal contribution + review text).
 
 ## 7. PRD compliance review
 
