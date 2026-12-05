@@ -46,8 +46,9 @@ def ready_doc(user_id: uuid.UUID) -> uuid.UUID:
     return doc.id
 
 
-def test_summarize_generates_then_uses_cache(user_id: uuid.UUID, ready_doc: uuid.UUID,
-                                             fake_ai) -> None:
+def test_summarize_generates_then_uses_cache(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai
+) -> None:
     llm, _ = fake_ai
     first = summary_service.summarize(user_id, ready_doc, SummaryMode.KEY_POINTS)
     assert first.from_cache is False
@@ -60,8 +61,7 @@ def test_summarize_generates_then_uses_cache(user_id: uuid.UUID, ready_doc: uuid
     assert len(llm.calls) == 1  # cache hit — no extra LLM call
 
 
-def test_summarize_force_bypasses_cache(user_id: uuid.UUID, ready_doc: uuid.UUID,
-                                        fake_ai) -> None:
+def test_summarize_force_bypasses_cache(user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai) -> None:
     llm, _ = fake_ai
     summary_service.summarize(user_id, ready_doc, SummaryMode.SHORT)
     forced = summary_service.summarize(user_id, ready_doc, SummaryMode.SHORT, force=True)
@@ -95,14 +95,18 @@ def test_large_document_uses_map_reduce(user_id: uuid.UUID, fake_ai) -> None:
     assert len(llm.calls) >= 3
 
 
-def test_get_topics_parses_and_caches(user_id: uuid.UUID, ready_doc: uuid.UUID,
-                                      fake_ai) -> None:
+def test_get_topics_parses_and_caches(user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai) -> None:
     llm, _ = fake_ai
     llm.reply = json.dumps(
         {
             "topics": [
-                {"name": "Photosynthesis", "description": "How plants make food",
-                 "page_start": 1, "page_end": 1, "importance": 5},
+                {
+                    "name": "Photosynthesis",
+                    "description": "How plants make food",
+                    "page_start": 1,
+                    "page_end": 1,
+                    "importance": 5,
+                },
                 {"name": "Photosynthesis", "page_start": 2},  # duplicate → dropped
                 {"name": "Respiration", "page_start": 2, "page_end": 2, "importance": 4},
             ]

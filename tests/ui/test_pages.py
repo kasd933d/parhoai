@@ -37,7 +37,9 @@ def authed(at: AppTest) -> AppTest:
     at.session_state["user_id"] = str(user.id)
     at.session_state["user_email"] = user.email
     at.run()
-    assert not at.exception, f"app crashed when authenticated: {[str(e.value) for e in at.exception]}"
+    assert not at.exception, (
+        f"app crashed when authenticated: {[str(e.value) for e in at.exception]}"
+    )
     return at
 
 
@@ -48,8 +50,20 @@ def _labels(at: AppTest) -> list[str]:
 def _text(at: AppTest) -> str:
     """Concatenate every text-bearing element AppTest exposes."""
     parts: list[str] = []
-    for name in ("markdown", "title", "header", "subheader", "caption", "text",
-                 "warning", "info", "error", "code", "exception", "metric"):
+    for name in (
+        "markdown",
+        "title",
+        "header",
+        "subheader",
+        "caption",
+        "text",
+        "warning",
+        "info",
+        "error",
+        "code",
+        "exception",
+        "metric",
+    ):
         try:
             block = getattr(at, name)
         except Exception:  # noqa: BLE001 - element type absent in this Streamlit version
@@ -105,8 +119,15 @@ def button_index(at: AppTest, label: str) -> int:
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize(
     "page",
-    ["1_Dashboard.py", "2_Documents.py", "3_Chat.py", "4_Summaries.py",
-     "5_Quizzes.py", "6_Study_Mode.py", "7_Settings.py"],
+    [
+        "1_Dashboard.py",
+        "2_Documents.py",
+        "3_Chat.py",
+        "4_Summaries.py",
+        "5_Quizzes.py",
+        "6_Study_Mode.py",
+        "7_Settings.py",
+    ],
 )
 def test_page_renders_when_logged_in(authed: AppTest, page: str) -> None:
     """Each protected page renders for an authenticated user with no document."""
@@ -238,10 +259,20 @@ def _seed_topics(document_id: uuid.UUID) -> None:
             session,
             document_id,
             [
-                Topic(document_id=document_id, name="Photosynthesis",
-                      page_start=1, page_end=2, importance=5),
-                Topic(document_id=document_id, name="Cell structure",
-                      page_start=2, page_end=3, importance=4),
+                Topic(
+                    document_id=document_id,
+                    name="Photosynthesis",
+                    page_start=1,
+                    page_end=2,
+                    importance=5,
+                ),
+                Topic(
+                    document_id=document_id,
+                    name="Cell structure",
+                    page_start=2,
+                    page_end=3,
+                    importance=4,
+                ),
             ],
         )
 
@@ -327,9 +358,7 @@ def test_chat_failed_ask_shows_error_without_empty_bubble(
         def embed_documents(self, texts: list[str]) -> list[list[float]]:  # noqa: ARG002
             raise AIUnavailableError()
 
-    monkeypatch.setattr(
-        "app.services.chat_service.get_embedder", lambda: _FailingEmbedder()
-    )
+    monkeypatch.setattr("app.services.chat_service.get_embedder", lambda: _FailingEmbedder())
 
     test = _run_page("3_Chat.py", authed, doc_id)
     test.chat_input[0].set_value("What is photosynthesis?")
@@ -338,10 +367,7 @@ def test_chat_failed_ask_shows_error_without_empty_bubble(
     # The verbatim §17 message reaches the user…
     assert "Couldn't reach the AI service. Check your connection and try again." in _text(test)
     # …and no empty assistant container is left behind.
-    empty = [
-        m for m in test.chat_message
-        if m.name == "assistant" and not m.children
-    ]
+    empty = [m for m in test.chat_message if m.name == "assistant" and not m.children]
     assert not empty, "a failed ask must not render an empty assistant bubble"
 
 

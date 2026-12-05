@@ -92,8 +92,15 @@ class FakeLLM:
         self.fail = fail
         self.calls: list[dict] = []
 
-    def generate(self, *, system: str, prompt: str, temperature: float = 0.2,
-                 max_output_tokens: int = 1024, json_mode: bool = False) -> object:
+    def generate(
+        self,
+        *,
+        system: str,
+        prompt: str,
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+        json_mode: bool = False,
+    ) -> object:
         from app.ai.base import LLMResult
 
         self.calls.append({"system": system, "prompt": prompt, "json_mode": json_mode})

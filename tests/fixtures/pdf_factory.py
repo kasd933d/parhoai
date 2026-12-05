@@ -42,9 +42,7 @@ def _build_pdf(pages: list[str], *, image_only: bool = False) -> bytes:
                 ops.append(f"({safe}) Tj T*")
             ops.append("ET")
             stream = "\n".join(ops).encode("latin-1", errors="replace")
-        content = add(
-            f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream"
-        )
+        content = add(f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream")
         content_nums.append(content)
         page_num = add(b"")  # placeholder for page objects
         page_nums.append(page_num)
@@ -58,9 +56,7 @@ def _build_pdf(pages: list[str], *, image_only: bool = False) -> bytes:
             b"stream\n" + img_data + b"\nendstream"
         )
     else:
-        font_num = add(
-            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
-        )
+        font_num = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
 
     # Fill in page objects now that content numbers are known.
     for i, page_num in enumerate(page_nums):
@@ -74,9 +70,7 @@ def _build_pdf(pages: list[str], *, image_only: bool = False) -> bytes:
         )
 
     kids = " ".join(f"{n} 0 R" for n in page_nums)
-    objects[pages_num - 1] = (
-        f"<< /Type /Pages /Kids [{kids}] /Count {len(page_nums)} >>".encode()
-    )
+    objects[pages_num - 1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(page_nums)} >>".encode()
     objects[catalog_num - 1] = f"<< /Type /Catalog /Pages {pages_num} 0 R >>".encode()
 
     # Assemble with a correct xref table.
@@ -93,9 +87,7 @@ def _build_pdf(pages: list[str], *, image_only: bool = False) -> bytes:
     out.write(b"0000000000 65535 f \n")
     for num in range(1, len(objects) + 1):
         out.write(f"{offsets[num]:010d} 00000 n \n".encode())
-    out.write(
-        f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_num} 0 R >>\n".encode()
-    )
+    out.write(f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_num} 0 R >>\n".encode())
     out.write(f"startxref\n{xref_pos}\n%%EOF\n".encode())
     return out.getvalue()
 
@@ -126,8 +118,9 @@ def multi_page_pdf(page_count: int = 12, words_per_page: int = 60) -> bytes:
     """N-page text PDF used for page-count and chunking tests."""
     pages = []
     for i in range(1, page_count + 1):
-        body = " ".join(f"topic{i} word{j} sentence{j} about subject{j % 7}."
-                        for j in range(words_per_page))
+        body = " ".join(
+            f"topic{i} word{j} sentence{j} about subject{j % 7}." for j in range(words_per_page)
+        )
         pages.append(f"Page {i} heading\n{body}")
     return _build_pdf(pages)
 

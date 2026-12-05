@@ -30,9 +30,12 @@ def _style_controls() -> Style:
     )
     if language:
         st.session_state["chat_language"] = language
-    steps = col2.toggle("Step by step", key="chat_steps", value=st.session_state.get("chat_steps", False))
-    examples = col3.toggle("With examples", key="chat_examples",
-                           value=st.session_state.get("chat_examples", False))
+    steps = col2.toggle(
+        "Step by step", key="chat_steps", value=st.session_state.get("chat_steps", False)
+    )
+    examples = col3.toggle(
+        "With examples", key="chat_examples", value=st.session_state.get("chat_examples", False)
+    )
     if col4.button("🗑 Clear chat", key="clear_chat"):
         st.session_state["confirm_clear"] = True
 
@@ -106,8 +109,8 @@ def main() -> None:
     st.markdown(
         f'<div class="ph-card" style="display:flex;justify-content:space-between;'
         f'align-items:center;gap:8px;flex-wrap:wrap;">'
-        f'<strong>📄 {document.filename}</strong>'
-        f'{components.status_badge(document.status)}</div>',
+        f"<strong>📄 {document.filename}</strong>"
+        f"{components.status_badge(document.status)}</div>",
         unsafe_allow_html=True,
     )
 

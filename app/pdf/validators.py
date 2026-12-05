@@ -78,9 +78,7 @@ def validate_text_presence(pages_text: list[str], *, image_page_count: int = 0) 
             raise ScannedPdfError()
         raise EmptyPdfError()
 
-    pages_with_text = sum(
-        1 for t in pages_text if len(t) >= settings.min_page_chars
-    )
+    pages_with_text = sum(1 for t in pages_text if len(t) >= settings.min_page_chars)
     ratio = pages_with_text / len(pages_text)
     if ratio < settings.min_text_page_ratio:
         raise ScannedPdfError()

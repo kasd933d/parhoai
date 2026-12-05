@@ -120,9 +120,7 @@ def test_unanswered_counts_as_incorrect() -> None:
     """Selected None → not correct; score = number of correct selections."""
     correct_index = 2
     selections: list[int | None] = [None, 2, 0, 1, None]
-    score = sum(
-        1 for sel in selections if sel is not None and sel == correct_index
-    )
+    score = sum(1 for sel in selections if sel is not None and sel == correct_index)
     assert score == 1  # only the one correct selection counts
 
 

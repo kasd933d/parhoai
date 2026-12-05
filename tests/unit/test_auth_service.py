@@ -153,6 +153,7 @@ def test_delete_account_removes_owned_data() -> None:
     auth_service.delete_account(user.id)
 
     with session_scope() as s:
+
         def count(model) -> int:  # noqa: ANN001
             return s.execute(
                 select(func.count()).select_from(model).where(model.user_id == user.id)
@@ -162,7 +163,5 @@ def test_delete_account_removes_owned_data() -> None:
         assert count(ChatSession) == 0, "chat sessions must cascade with the account"
         assert users_repo.get_by_id(s, user.id) is None
         # Messages hang off chat_sessions (one level deeper) — also gone.
-        orphans = s.execute(
-            select(func.count()).select_from(Message)
-        ).scalar()
+        orphans = s.execute(select(func.count()).select_from(Message)).scalar()
         assert orphans == 0

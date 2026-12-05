@@ -138,7 +138,7 @@ def topic_card(
             <span class="ph-badge {badge_css}">{html.escape(status_label)}</span>
           </div>
           <div class="ph-subtitle" style="font-size:.82rem;">{html.escape(pages)}</div>
-          {f'<p style="font-size:.9rem;margin:.4rem 0;">{html.escape(description)}</p>' if description else ''}
+          {f'<p style="font-size:.9rem;margin:.4rem 0;">{html.escape(description)}</p>' if description else ""}
           <div class="ph-progress-track" style="margin-top:8px;">
             <div class="ph-progress-fill" style="width:{mastery * 100:.0f}%"></div>
           </div>

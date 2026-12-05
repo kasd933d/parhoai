@@ -343,9 +343,7 @@ def evaluate_config(
         raw = store.search(doc_id, qvec, 1)
         best = raw[0].score if raw else 0.0
         out_scores.append(best)
-        gated = retrieve(
-            doc_id, qvec, store=store, top_k=top_k, min_similarity=min_similarity
-        )
+        gated = retrieve(doc_id, qvec, store=store, top_k=top_k, min_similarity=min_similarity)
         if not gated:
             out_below += 1
 
@@ -395,9 +393,7 @@ def run_sweep(
     results: list[ConfigResult] = []
     for size in chunk_sizes:
         for gate in min_similarities:
-            results.append(
-                evaluate_config(embedder, chunk_size=size, min_similarity=gate)
-            )
+            results.append(evaluate_config(embedder, chunk_size=size, min_similarity=gate))
     return results
 
 
@@ -428,12 +424,18 @@ def format_report(
     lines.append("ParhoAI retrieval eval - PRD 18.2 / V10")
     lines.append("=" * 72)
     lines.append(f"embedder mode : {mode} ({embedder_label})")
-    lines.append(f"fixture       : {len(FIXTURE_PAGES)} pages, {len(QA_PAIRS)} Q/A pairs, "
-                 f"{len(OUT_OF_DOC_QUESTIONS)} out-of-doc questions")
-    lines.append(f"targets       : recall@5 >= {TARGET_RECALL_AT_5}, "
-                 f"out-of-doc below gate >= {TARGET_OUT_OF_DOC_BELOW}")
+    lines.append(
+        f"fixture       : {len(FIXTURE_PAGES)} pages, {len(QA_PAIRS)} Q/A pairs, "
+        f"{len(OUT_OF_DOC_QUESTIONS)} out-of-doc questions"
+    )
+    lines.append(
+        f"targets       : recall@5 >= {TARGET_RECALL_AT_5}, "
+        f"out-of-doc below gate >= {TARGET_OUT_OF_DOC_BELOW}"
+    )
     lines.append("")
-    header = f"{'chunk_size':>11} {'min_sim':>8} {'chunks':>7} {'recall@5':>9} {'out<gate':>9}  pass"
+    header = (
+        f"{'chunk_size':>11} {'min_sim':>8} {'chunks':>7} {'recall@5':>9} {'out<gate':>9}  pass"
+    )
     lines.append(header)
     lines.append("-" * len(header))
     for r in sorted(results, key=lambda r: (r.chunk_size, r.min_similarity)):
@@ -546,16 +548,12 @@ def main(argv: list[str] | None = None) -> int:
         min_similarities=args.min_similarities,
     )
     chosen = best_config(results)
-    report = format_report(
-        results, mode=args.mode, embedder_label=label, chosen=chosen
-    )
+    report = format_report(results, mode=args.mode, embedder_label=label, chosen=chosen)
     print(report)
 
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        payload = results_to_json(
-            results, mode=args.mode, embedder_label=label, chosen=chosen
-        )
+        payload = results_to_json(results, mode=args.mode, embedder_label=label, chosen=chosen)
         args.json.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         print(f"\nJSON written to {args.json}")
 

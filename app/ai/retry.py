@@ -73,7 +73,12 @@ def _classify(exc: Exception) -> Exception:
     if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
         return TransientAIError(str(exc))
     # httpx-style timeouts
-    if exc.__class__.__name__ in ("TimeoutException", "ConnectError", "ReadTimeout", "WriteTimeout"):
+    if exc.__class__.__name__ in (
+        "TimeoutException",
+        "ConnectError",
+        "ReadTimeout",
+        "WriteTimeout",
+    ):
         return TransientAIError(str(exc))
     return exc  # unknown → treated as permanent
 

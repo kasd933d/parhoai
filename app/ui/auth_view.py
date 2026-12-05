@@ -64,7 +64,9 @@ def _render_register() -> None:
             autocomplete="new-password",
         )
         confirm = st.text_input("Confirm password", type="password", key="reg_confirm")
-        submitted = st.form_submit_button("Create account", type="primary", use_container_width=True)
+        submitted = st.form_submit_button(
+            "Create account", type="primary", use_container_width=True
+        )
         if not submitted:
             return
         if password != confirm:

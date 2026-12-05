@@ -34,7 +34,9 @@ def _upload_panel() -> None:
         unsafe_allow_html=True,
     )
     uploaded = st.file_uploader(
-        "Choose a PDF", type=["pdf"], key="pdf_uploader",
+        "Choose a PDF",
+        type=["pdf"],
+        key="pdf_uploader",
         label_visibility="collapsed",
     )
     st.caption(
@@ -51,6 +53,7 @@ def _upload_panel() -> None:
     if st.button("Process PDF", type="primary", key="process_pdf_btn"):
         try:
             with st.status("Processing your PDF…", expanded=True) as status:
+
                 def progress(stage: str, detail: str) -> None:
                     st.write(f"**{stage}** — {detail}")
 
@@ -89,10 +92,10 @@ def _document_card(doc) -> None:  # type: ignore[no-untyped-def]
             {components.status_badge(doc.status)}
           </div>
           <div class="ph-subtitle" style="font-size:.85rem;margin-top:4px;">
-            {pages} · {created} {f'· {doc.char_count:,} chars' if doc.char_count else ''}
+            {pages} · {created} {f"· {doc.char_count:,} chars" if doc.char_count else ""}
           </div>
-          {f'<div style="color:#DC2626;font-size:.85rem;margin-top:6px;">⚠ {doc.error_message}</div>' if doc.status == "failed" and doc.error_message else ''}
-          {('<span class="ph-badge ph-badge-info">Active</span>' if active else '')}
+          {f'<div style="color:#DC2626;font-size:.85rem;margin-top:6px;">⚠ {doc.error_message}</div>' if doc.status == "failed" and doc.error_message else ""}
+          {('<span class="ph-badge ph-badge-info">Active</span>' if active else "")}
         </div>
         """,
         unsafe_allow_html=True,
@@ -104,8 +107,9 @@ def _document_card(doc) -> None:  # type: ignore[no-untyped-def]
         state.set_active_document(doc.id)
         st.session_state["pending_page"] = "3_Chat.py"
         st.rerun()
-    if ready and col2.button("Set active", key=f"act_{doc.id}", disabled=active,
-                             use_container_width=True):
+    if ready and col2.button(
+        "Set active", key=f"act_{doc.id}", disabled=active, use_container_width=True
+    ):
         state.set_active_document(doc.id)
         st.rerun()
     if col3.button("🗑 Delete", key=f"del_{doc.id}", use_container_width=True):
@@ -135,8 +139,10 @@ def main() -> None:
     """Render the Documents page."""
     components.brand_header("My Documents")
     st.markdown('<div class="ph-page-title">My Documents</div>', unsafe_allow_html=True)
-    st.markdown('<p class="ph-subtitle">Upload PDFs and manage your study material.</p>',
-                unsafe_allow_html=True)
+    st.markdown(
+        '<p class="ph-subtitle">Upload PDFs and manage your study material.</p>',
+        unsafe_allow_html=True,
+    )
 
     _upload_panel()
     st.divider()

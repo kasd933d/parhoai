@@ -43,7 +43,8 @@ def get_all_for_document(session: Session, document_id: uuid.UUID) -> list[Chunk
 def has_embeddings(session: Session, document_id: uuid.UUID) -> bool:
     """True when at least one chunk exists (used to skip re-indexing)."""
     return (
-        session.scalar(select(Chunk.id).where(Chunk.document_id == document_id).limit(1)) is not None
+        session.scalar(select(Chunk.id).where(Chunk.document_id == document_id).limit(1))
+        is not None
     )
 
 

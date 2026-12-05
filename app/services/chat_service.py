@@ -181,8 +181,13 @@ def ask(
     # --- 3. Relevance gate (FR-CHAT-4) ---
     if not chunks:
         turn = _save_turn(
-            user_id, session_id, question, chat_prompts.not_found_message(style),
-            style, found=False, sources=[],
+            user_id,
+            session_id,
+            question,
+            chat_prompts.not_found_message(style),
+            style,
+            found=False,
+            sources=[],
         )
         return ChatAnswer(text=turn.content, sources=[], found=False)
 
@@ -190,9 +195,7 @@ def ask(
     allowed_pages: set[int] = set()
     for c in chunks:
         allowed_pages.update(c.pages)
-    context_block = chat_prompts.format_context(
-        [(c.page_start, c.text) for c in chunks]
-    )
+    context_block = chat_prompts.format_context([(c.page_start, c.text) for c in chunks])
     history_snippet = chat_prompts.format_history(history_pairs)
     user_prompt = chat_prompts.build_user_prompt(context_block, history_snippet, standalone)
 
@@ -211,13 +214,15 @@ def ask(
     )
 
 
-def _generate_grounded(llm, style: Style, user_prompt: str, allowed_pages: set[int],
-                       user_id: uuid.UUID) -> str:
+def _generate_grounded(
+    llm, style: Style, user_prompt: str, allowed_pages: set[int], user_id: uuid.UUID
+) -> str:
     """Call the LLM and enforce citation validity (PRD §13.6 items 1-3)."""
     system = chat_prompts.build_system_prompt(style)
     with rate_limit_service.timed_usage(user_id, "chat", llm.name) as usage:
-        result = llm.generate(system=system, prompt=user_prompt, temperature=0.2,
-                              max_output_tokens=700)
+        result = llm.generate(
+            system=system, prompt=user_prompt, temperature=0.2, max_output_tokens=700
+        )
         usage.record_tokens(result.input_tokens, result.output_tokens)
 
     text = result.text.strip()
@@ -235,8 +240,9 @@ def _generate_grounded(llm, style: Style, user_prompt: str, allowed_pages: set[i
         log.info("answer had no valid citations; retrying once")
         retry_system = chat_prompts.build_system_prompt(style, retry=True)
         with rate_limit_service.timed_usage(user_id, "chat", llm.name) as usage:
-            retry = llm.generate(system=retry_system, prompt=user_prompt,
-                                 temperature=0.1, max_output_tokens=700)
+            retry = llm.generate(
+                system=retry_system, prompt=user_prompt, temperature=0.1, max_output_tokens=700
+            )
             usage.record_tokens(retry.input_tokens, retry.output_tokens)
         retry_text = (retry.text or "").strip()
         if retry_text and retry_text.replace("**", "") != chat_prompts.NOT_FOUND_TOKEN:
@@ -271,8 +277,7 @@ def _save_turn(
             style=style.key(),
             sources=sources,
         )
-        return ChatTurn(role=row.role, content=row.content, style=row.style,
-                        sources=sources or [])
+        return ChatTurn(role=row.role, content=row.content, style=row.style, sources=sources or [])
 
 
 def suggested_questions(user_id: uuid.UUID, document_id: uuid.UUID) -> list[str]:

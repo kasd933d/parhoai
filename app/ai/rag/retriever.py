@@ -57,9 +57,9 @@ class SqlNumpyVectorStore:
             if not rows:
                 return []
             # (N, dim) matrix of stored embeddings, L2-normalised at write time.
-            matrix = np.vstack(
-                [chunks_repo.bytes_to_vector(r.embedding) for r in rows]
-            ).astype(np.float32)
+            matrix = np.vstack([chunks_repo.bytes_to_vector(r.embedding) for r in rows]).astype(
+                np.float32
+            )
             query = np.asarray(query_vector, dtype=np.float32)
             qnorm = float(np.linalg.norm(query))
             if qnorm > 0:

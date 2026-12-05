@@ -44,7 +44,7 @@ if not DATABASE_URL.startswith("postgres"):
         "DATABASE_URL must be a postgres:// URL for this script.\n"
         "  unset / current value: "
         f"{DATABASE_URL.split(':', 1)[0] if DATABASE_URL else '<unset>'}\n"
-        '  example: postgresql+psycopg://postgres@localhost:5433/parhoai_smoke'
+        "  example: postgresql+psycopg://postgres@localhost:5433/parhoai_smoke"
     )
 
 from alembic import command  # noqa: E402
@@ -489,8 +489,7 @@ def check_cascade(ids: dict[str, uuid.UUID]) -> None:
         check("summary deleted", s.get(Summary, ids["summary"]) is None)
         check(
             "progress deleted (composite PK)",
-            s.get(LearningProgress, {"user_id": ids["user_a"], "topic_id": ids["topic"]})
-            is None,
+            s.get(LearningProgress, {"user_id": ids["user_a"], "topic_id": ids["topic"]}) is None,
         )
         # usage_log.user_id is ON DELETE SET NULL (NFR-10 keeps telemetry).
         usage_row = s.get(UsageLog, ids["usage0"])
@@ -519,21 +518,27 @@ def cleanup(ids: dict[str, uuid.UUID]) -> None:
         s.execute(delete(LoginAttempt).where(LoginAttempt.email.in_([EMAIL_A, EMAIL_B])))
         # usage rows survive account deletion (SET NULL) — drop them explicitly.
         s.execute(delete(UsageLog).where(UsageLog.id.in_([ids["usage0"], ids["usage1"]])))
-        leftovers = s.execute(
-            select(User).where(User.email.in_([EMAIL_A, EMAIL_B]))
-        ).scalars().all()
+        leftovers = (
+            s.execute(select(User).where(User.email.in_([EMAIL_A, EMAIL_B]))).scalars().all()
+        )
         check("no smoke users left", not leftovers)
 
     with session_scope() as s:
-        orphans = s.execute(
-            select(Message)
-            .join(ChatSession, Message.session_id == ChatSession.id)
-            .where(ChatSession.document_id == ids["doc"])
-        ).scalars().all()
+        orphans = (
+            s.execute(
+                select(Message)
+                .join(ChatSession, Message.session_id == ChatSession.id)
+                .where(ChatSession.document_id == ids["doc"])
+            )
+            .scalars()
+            .all()
+        )
         check("no orphaned messages left", not orphans, f"{len(orphans)} remain")
-        attempts = s.execute(
-            select(QuizAttempt).where(QuizAttempt.user_id == ids["user_a"])
-        ).scalars().all()
+        attempts = (
+            s.execute(select(QuizAttempt).where(QuizAttempt.user_id == ids["user_a"]))
+            .scalars()
+            .all()
+        )
         check("no orphaned attempts left", not attempts, f"{len(attempts)} remain")
 
 

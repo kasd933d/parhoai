@@ -200,7 +200,6 @@ def get_topics(user_id: uuid.UUID, document_id: uuid.UUID, force: bool = False) 
     pages = _document_pages(user_id, document_id)
     context_block = _page_labelled_text(pages, max_chars=15_000)
 
-
     from app.ai.prompts import topics as topics_prompts
 
     llm = get_llm()
@@ -221,7 +220,9 @@ def get_topics(user_id: uuid.UUID, document_id: uuid.UUID, force: bool = False) 
         return list(parsed)
 
 
-def _parse_topics_json(raw: str, document_id: uuid.UUID, pages: list[tuple[int, str]]) -> list[Topic]:
+def _parse_topics_json(
+    raw: str, document_id: uuid.UUID, pages: list[tuple[int, str]]
+) -> list[Topic]:
     """Validate LLM topic JSON with Pydantic-like manual checks (PRD §13.5)."""
     import json
 

@@ -30,8 +30,10 @@ def main() -> None:
     """Render the Summaries page."""
     components.brand_header("Smart Summarizer")
     st.markdown('<div class="ph-page-title">Summaries</div>', unsafe_allow_html=True)
-    st.markdown('<p class="ph-subtitle">Turn your document into revision-ready notes.</p>',
-                unsafe_allow_html=True)
+    st.markdown(
+        '<p class="ph-subtitle">Turn your document into revision-ready notes.</p>',
+        unsafe_allow_html=True,
+    )
 
     document_id = state.get_active_document_id()
     if document_id is None:
@@ -48,20 +50,24 @@ def main() -> None:
     c1, c2, c3 = st.columns([2, 1, 1])
     mode_label = c1.selectbox("Mode", list(MODE_LABELS.values()), key="sum_mode")
     mode = next(m for m, label in MODE_LABELS.items() if label == mode_label)
-    length_label = c2.selectbox("Length", ["Short", "Medium", "Long"], key="sum_length",
-                                index=1)
+    length_label = c2.selectbox("Length", ["Short", "Medium", "Long"], key="sum_length", index=1)
     length = SummaryLength(length_label.lower())
     lang_key = c3.selectbox(
-        "Language", list(LANGUAGE_LABELS.keys()), format_func=lambda k: LANGUAGE_LABELS[k],
-        key="sum_lang", index=0,
+        "Language",
+        list(LANGUAGE_LABELS.keys()),
+        format_func=lambda k: LANGUAGE_LABELS[k],
+        key="sum_lang",
+        index=0,
     )
     style = Style(language=lang_key)  # type: ignore[arg-type]
 
     gen, regen = st.columns([1, 1])
-    generate = gen.button("✨ Generate", type="primary", use_container_width=True,
-                          key="sum_generate")
-    regenerate = regen.button("🔁 Regenerate (bypass cache)", use_container_width=True,
-                              key="sum_regen")
+    generate = gen.button(
+        "✨ Generate", type="primary", use_container_width=True, key="sum_generate"
+    )
+    regenerate = regen.button(
+        "🔁 Regenerate (bypass cache)", use_container_width=True, key="sum_regen"
+    )
 
     if not (generate or regenerate):
         # Show cached content if we already produced one this session.
@@ -101,7 +107,7 @@ def _render_output(content: str, mode: SummaryMode, regenerate: bool) -> None:
     st.markdown(
         '<div class="ph-card"><div style="display:flex;justify-content:space-between;'
         'align-items:center;">'
-        f'<strong>{MODE_LABELS[mode]}</strong></div></div>',
+        f"<strong>{MODE_LABELS[mode]}</strong></div></div>",
         unsafe_allow_html=True,
     )
     st.markdown(content)

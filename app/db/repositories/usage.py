@@ -41,11 +41,14 @@ def record(
 
 def count_since(session: Session, user_id: uuid.UUID, since: datetime) -> int:
     """AI calls by a user since ``since`` (rate-limit window, §13.10)."""
-    return session.scalar(
-        select(func.count())
-        .select_from(UsageLog)
-        .where(UsageLog.user_id == user_id, UsageLog.created_at >= since)
-    ) or 0
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(UsageLog)
+            .where(UsageLog.user_id == user_id, UsageLog.created_at >= since)
+        )
+        or 0
+    )
 
 
 def count_in_windows(session: Session, user_id: uuid.UUID) -> tuple[int, int]:
@@ -61,7 +64,10 @@ def count_in_windows(session: Session, user_id: uuid.UUID) -> tuple[int, int]:
 def usage_stats(session: Session, user_id: uuid.UUID) -> dict[str, int]:
     """Summary counts for the Settings page (PRD §8.8 usage counts)."""
     window_10, window_day = count_in_windows(session, user_id)
-    total = session.scalar(
-        select(func.count()).select_from(UsageLog).where(UsageLog.user_id == user_id)
-    ) or 0
+    total = (
+        session.scalar(
+            select(func.count()).select_from(UsageLog).where(UsageLog.user_id == user_id)
+        )
+        or 0
+    )
     return {"last_10_min": window_10, "today": window_day, "total": total}

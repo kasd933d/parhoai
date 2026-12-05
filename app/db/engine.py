@@ -58,7 +58,9 @@ def get_engine() -> Engine:
     if _engine is None:
         settings = get_settings()
         _engine = _make_engine(settings.database_url)
-        _session_factory = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False, future=True)
+        _session_factory = sessionmaker(
+            bind=_engine, autoflush=False, expire_on_commit=False, future=True
+        )
     return _engine
 
 

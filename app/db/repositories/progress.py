@@ -16,7 +16,9 @@ def upsert(
     """Store (or replace) the mastery for one user+topic."""
     row = session.get(LearningProgress, {"user_id": user_id, "topic_id": topic_id})
     if row is None:
-        row = LearningProgress(user_id=user_id, topic_id=topic_id, mastery=mastery, answered=answered)
+        row = LearningProgress(
+            user_id=user_id, topic_id=topic_id, mastery=mastery, answered=answered
+        )
         session.add(row)
     else:
         row.mastery = mastery

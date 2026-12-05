@@ -7,9 +7,7 @@ from app.core.types import Difficulty
 
 PROMPT_VERSION = "quiz-1"
 
-JSON_INSTRUCTION = (
-    "Return ONLY valid JSON matching the schema. No markdown fences, no commentary."
-)
+JSON_INSTRUCTION = "Return ONLY valid JSON matching the schema. No markdown fences, no commentary."
 
 SCHEMA_DOC = """{
   "questions": [

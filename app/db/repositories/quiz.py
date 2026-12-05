@@ -47,7 +47,9 @@ def get_questions(session: Session, quiz_id: uuid.UUID) -> list[QuizQuestion]:
     """Questions of a quiz in position order."""
     return list(
         session.scalars(
-            select(QuizQuestion).where(QuizQuestion.quiz_id == quiz_id).order_by(QuizQuestion.position)
+            select(QuizQuestion)
+            .where(QuizQuestion.quiz_id == quiz_id)
+            .order_by(QuizQuestion.position)
         ).all()
     )
 
@@ -206,16 +208,19 @@ def delete_summary(
 
 def count_quizzes(session: Session, user_id: uuid.UUID) -> int:
     """Total quizzes generated (dashboard metric)."""
-    return session.scalar(
-        select(func.count()).select_from(Quiz).where(Quiz.user_id == user_id)
-    ) or 0
+    return (
+        session.scalar(select(func.count()).select_from(Quiz).where(Quiz.user_id == user_id)) or 0
+    )
 
 
 def count_attempts(session: Session, user_id: uuid.UUID) -> int:
     """Total attempts submitted (dashboard metric)."""
-    return session.scalar(
-        select(func.count()).select_from(QuizAttempt).where(QuizAttempt.user_id == user_id)
-    ) or 0
+    return (
+        session.scalar(
+            select(func.count()).select_from(QuizAttempt).where(QuizAttempt.user_id == user_id)
+        )
+        or 0
+    )
 
 
 def average_score(session: Session, user_id: uuid.UUID) -> float | None:

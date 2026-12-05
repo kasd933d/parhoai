@@ -52,9 +52,7 @@ REVISION_SYSTEM = (
 
 def build_revision_prompt(context_block: str, topic_name: str) -> str:
     """User prompt for topic-focused revision Q&A."""
-    return (
-        f"Topic: {topic_name}\n\nDocument excerpts:\n<context>\n{context_block}\n</context>"
-    )
+    return f"Topic: {topic_name}\n\nDocument excerpts:\n<context>\n{context_block}\n</context>"
 
 
 # --------------------------------------------------------------------------- #

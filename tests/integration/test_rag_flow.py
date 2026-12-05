@@ -111,9 +111,13 @@ def test_document_quota(user_id: uuid.UUID) -> None:
 
     limit = get_settings().max_docs_per_user
     for i in range(limit):
-        document_service.ingest_pdf(user_id, f"doc{i}.pdf", pdf_factory.one_page_pdf(f"content {i} " * 30))
+        document_service.ingest_pdf(
+            user_id, f"doc{i}.pdf", pdf_factory.one_page_pdf(f"content {i} " * 30)
+        )
     with pytest.raises(QuotaExceededError):
-        document_service.ingest_pdf(user_id, "extra.pdf", pdf_factory.one_page_pdf("more content " * 30))
+        document_service.ingest_pdf(
+            user_id, "extra.pdf", pdf_factory.one_page_pdf("more content " * 30)
+        )
 
 
 def test_delete_document_cascades(user_id: uuid.UUID, ready_doc: uuid.UUID) -> None:
@@ -133,7 +137,9 @@ def test_foreign_document_is_not_found(user_id: uuid.UUID) -> None:
     from app.services import auth_service
 
     other = auth_service.register(f"o{uuid.uuid4().hex[:8]}@test.com", "Study2026")
-    doc = document_service.ingest_pdf(other.id, "their.pdf", pdf_factory.one_page_pdf("their text " * 30))
+    doc = document_service.ingest_pdf(
+        other.id, "their.pdf", pdf_factory.one_page_pdf("their text " * 30)
+    )
     with pytest.raises(NotFoundError):
         document_service.get_document(user_id, doc.id)
     with pytest.raises(NotFoundError):
@@ -144,7 +150,9 @@ def test_foreign_chat_session_is_not_found(user_id: uuid.UUID, ready_doc: uuid.U
     from app.services import auth_service
 
     other = auth_service.register(f"o{uuid.uuid4().hex[:8]}@test.com", "Study2026")
-    their_doc = document_service.ingest_pdf(other.id, "t.pdf", pdf_factory.one_page_pdf("text " * 60))
+    their_doc = document_service.ingest_pdf(
+        other.id, "t.pdf", pdf_factory.one_page_pdf("text " * 60)
+    )
     their_session = chat_service.get_or_create_session(other.id, their_doc.id)
     with pytest.raises(NotFoundError):
         chat_service.history(user_id, their_session.id)
@@ -157,8 +165,9 @@ def test_foreign_chat_session_is_not_found(user_id: uuid.UUID, ready_doc: uuid.U
 # --------------------------------------------------------------------------- #
 # Chat RAG flow (FR-CHAT-2..8)
 # --------------------------------------------------------------------------- #
-def test_ask_returns_grounded_answer_with_sources(user_id: uuid.UUID, ready_doc: uuid.UUID,
-                                                  fake_ai) -> None:
+def test_ask_returns_grounded_answer_with_sources(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai
+) -> None:
     session_row = chat_service.get_or_create_session(user_id, ready_doc)
     answer = chat_service.ask(user_id, session_row.id, "What is photosynthesis?", Style())
     assert answer.found is True
@@ -166,8 +175,9 @@ def test_ask_returns_grounded_answer_with_sources(user_id: uuid.UUID, ready_doc:
     assert all(1 <= s.page <= 3 for s in answer.sources)
 
 
-def test_not_found_gate_returns_template(user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai,
-                                         monkeypatch) -> None:
+def test_not_found_gate_returns_template(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai, monkeypatch
+) -> None:
     """FR-CHAT-4: below-threshold retrieval → not-found, no LLM answer call."""
     llm, _ = fake_ai
     session_row = chat_service.get_or_create_session(user_id, ready_doc)
@@ -180,15 +190,20 @@ def test_not_found_gate_returns_template(user_id: uuid.UUID, ready_doc: uuid.UUI
     assert all("teleportation" not in c["prompt"] for c in llm.calls)
 
 
-def test_roman_urdu_not_found_template(user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai,
-                                       monkeypatch) -> None:
+def test_roman_urdu_not_found_template(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai, monkeypatch
+) -> None:
     monkeypatch.setattr("app.services.chat_service.retrieve", lambda *a, **k: [])
     session_row = chat_service.get_or_create_session(user_id, ready_doc)
-    answer = chat_service.ask(user_id, session_row.id, "unknown thing", Style(language="roman_urdu"))
+    answer = chat_service.ask(
+        user_id, session_row.id, "unknown thing", Style(language="roman_urdu")
+    )
     assert "aapke document mein" in answer.text
 
 
-def test_greeting_handled_locally_without_llm(user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai) -> None:
+def test_greeting_handled_locally_without_llm(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai
+) -> None:
     llm, _ = fake_ai
     session_row = chat_service.get_or_create_session(user_id, ready_doc)
     answer = chat_service.ask(user_id, session_row.id, "hi", Style())
@@ -196,8 +211,9 @@ def test_greeting_handled_locally_without_llm(user_id: uuid.UUID, ready_doc: uui
     assert llm.calls == [], "greetings must not call the LLM"
 
 
-def test_failed_generation_is_not_persisted(user_id: uuid.UUID, ready_doc: uuid.UUID,
-                                            fake_ai, monkeypatch) -> None:
+def test_failed_generation_is_not_persisted(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai, monkeypatch
+) -> None:
     """AC-CHAT-7: AI failure → safe error, no assistant message saved."""
     llm, _ = fake_ai
     llm.fail = RuntimeError("boom")
@@ -216,8 +232,9 @@ def test_question_too_long_rejected(user_id: uuid.UUID, ready_doc: uuid.UUID, fa
         chat_service.ask(user_id, session_row.id, "x" * 2001, Style())
 
 
-def test_clear_conversation_removes_messages(user_id: uuid.UUID, ready_doc: uuid.UUID,
-                                             fake_ai) -> None:
+def test_clear_conversation_removes_messages(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai
+) -> None:
     session_row = chat_service.get_or_create_session(user_id, ready_doc)
     chat_service.ask(user_id, session_row.id, "hello", Style())
     assert len(chat_service.history(user_id, session_row.id)) == 2

@@ -18,10 +18,21 @@ def test_all_tables_created() -> None:
 
     names = set(inspect(get_engine()).get_table_names())
     expected = {
-        "users", "login_attempts", "user_settings", "documents", "chunks",
-        "chat_sessions", "messages", "summaries", "topics", "quizzes",
-        "quiz_questions", "quiz_attempts", "attempt_answers",
-        "learning_progress", "usage_log",
+        "users",
+        "login_attempts",
+        "user_settings",
+        "documents",
+        "chunks",
+        "chat_sessions",
+        "messages",
+        "summaries",
+        "topics",
+        "quizzes",
+        "quiz_questions",
+        "quiz_attempts",
+        "attempt_answers",
+        "learning_progress",
+        "usage_log",
     }
     assert expected.issubset(names)
 

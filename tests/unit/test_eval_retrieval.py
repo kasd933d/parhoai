@@ -76,9 +76,7 @@ def test_evaluate_config_meets_prd_targets_offline():
     the default config, since only a --mode real run can confirm 0.35 (V10).
     """
     emb = eval_retrieval.OfflineBagOfWordsEmbedder()
-    result = eval_retrieval.evaluate_config(
-        emb, chunk_size=1000, min_similarity=0.45
-    )
+    result = eval_retrieval.evaluate_config(emb, chunk_size=1000, min_similarity=0.45)
     assert result.n_chunks > 0
     assert result.recall_at_5 >= eval_retrieval.TARGET_RECALL_AT_5
     assert result.out_of_doc_below >= eval_retrieval.TARGET_OUT_OF_DOC_BELOW
@@ -89,9 +87,7 @@ def test_recall_is_perfect_at_every_swept_chunk_size():
     """Chunking must not lose gold facts at 500/1000/1500 chars (§13.3)."""
     emb = eval_retrieval.OfflineBagOfWordsEmbedder()
     for size in eval_retrieval.DEFAULT_CHUNK_SIZES:
-        result = eval_retrieval.evaluate_config(
-            emb, chunk_size=size, min_similarity=0.45
-        )
+        result = eval_retrieval.evaluate_config(emb, chunk_size=size, min_similarity=0.45)
         assert result.recall_at_5 == 1.0, f"misses at chunk_size={size}"
 
 
@@ -107,24 +103,19 @@ def test_best_config_prefers_passing_config_near_defaults():
 def test_main_offline_exit_zero_and_json(tmp_path, capsys):
     """CLI contract: exit 0 on PASS; --json writes parseable results."""
     out = tmp_path / "eval.json"
-    code = eval_retrieval.main(
-        ["--mode", "offline", "--json", str(out)]
-    )
+    code = eval_retrieval.main(["--mode", "offline", "--json", str(out)])
     assert code == 0
     assert "RESULT: PASS" in capsys.readouterr().out
     payload = json.loads(out.read_text(encoding="utf-8"))
     assert payload["chosen"]["recall_at_5"] >= 0.9
     assert len(payload["results"]) == (
-        len(eval_retrieval.DEFAULT_CHUNK_SIZES)
-        * len(eval_retrieval.DEFAULT_MIN_SIMILARITIES)
+        len(eval_retrieval.DEFAULT_CHUNK_SIZES) * len(eval_retrieval.DEFAULT_MIN_SIMILARITIES)
     )
 
 
 def test_main_fails_when_targets_cannot_be_met(capsys):
     """A gate that lets out-of-doc questions through must exit 1 (FR-CHAT-4)."""
-    code = eval_retrieval.main(
-        ["--mode", "offline", "--min-similarities", "0.05"]
-    )
+    code = eval_retrieval.main(["--mode", "offline", "--min-similarities", "0.05"])
     assert code == 1
     assert "RESULT: FAIL" in capsys.readouterr().out
 

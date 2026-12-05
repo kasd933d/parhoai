@@ -68,9 +68,7 @@ def explain(
         allowed_pages.update(c.pages)
     context_block = "\n".join(f"[p.{c.page_start}] {c.text}" for c in chunks)
 
-    system = topics_prompts.EXPLAIN_SYSTEM.format(
-        style_instructions=style_instructions(style)
-    )
+    system = topics_prompts.EXPLAIN_SYSTEM.format(style_instructions=style_instructions(style))
     prompt = topics_prompts.build_explain_prompt(context_block, concept)
 
     llm = get_llm()

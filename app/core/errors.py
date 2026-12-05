@@ -97,7 +97,9 @@ class DuplicateDocumentError(ParhoError):
     user_message = "You already uploaded this file."
     code = "duplicate_document"
 
-    def __init__(self, user_message: str | None = None, *, existing_document_id: str | None = None) -> None:
+    def __init__(
+        self, user_message: str | None = None, *, existing_document_id: str | None = None
+    ) -> None:
         super().__init__(user_message)
         self.existing_document_id = existing_document_id
 
