@@ -26,7 +26,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.engine import session_scope
-from app.db.models import User
+from app.db.models import User, UserSettings
 from app.db.repositories import users as users_repo
 
 log = get_logger(__name__)
@@ -99,7 +99,34 @@ def delete_account(user_id: UUID) -> None:
         log.info("account deleted")
 
 
+def get_preferences(user_id: UUID) -> UserSettings | None:
+    """Saved UI preferences — theme / default language / difficulty (PRD §8.8)."""
+    with session_scope() as session:
+        return users_repo.get_settings(session, user_id)
+
+
+def save_preferences(
+    user_id: UUID,
+    *,
+    theme: str,
+    default_language: str,
+    default_difficulty: str,
+) -> None:
+    """Persist the Settings-page preferences (PRD §8.8)."""
+    with session_scope() as session:
+        users_repo.update_settings(
+            session,
+            user_id,
+            theme=theme,
+            default_language=default_language,
+            default_difficulty=default_difficulty,
+        )
+        log.info("preferences saved")
+
+
 def count_recent_failures(email: str) -> int:
     """Test/UX helper: failures in the throttle window for an email."""
     with session_scope() as session:
-        return users_repo.count_recent_failures(session, normalize_email(email), within=FAILURE_WINDOW)
+        return users_repo.count_recent_failures(
+            session, normalize_email(email), within=FAILURE_WINDOW
+        )

@@ -23,10 +23,13 @@ def get_by_id(session: Session, user_id: uuid.UUID) -> User | None:
 
 def email_exists(session: Session, email: str) -> bool:
     """True when the email is already registered (FR-AUTH-2)."""
-    return session.scalar(select(func.count()).select_from(User).where(User.email == email)) > 0
+    count = session.scalar(select(func.count()).select_from(User).where(User.email == email))
+    return (count or 0) > 0
 
 
-def create_user(session: Session, email: str, password_hash: str, display_name: str | None = None) -> User:
+def create_user(
+    session: Session, email: str, password_hash: str, display_name: str | None = None
+) -> User:
     """Insert a new user plus their default settings row."""
     user = User(email=email, password_hash=password_hash, display_name=display_name)
     session.add(user)
@@ -51,11 +54,18 @@ def record_failure(session: Session, email: str) -> None:
 def count_recent_failures(session: Session, email: str, *, within: timedelta) -> int:
     """Count failed logins for an email since ``now - within`` (FR-AUTH-7)."""
     since = datetime.now(UTC) - within
-    return session.scalar(
-        select(func.count())
-        .select_from(LoginAttempt)
-        .where(LoginAttempt.email == email, LoginAttempt.success.is_(False), LoginAttempt.created_at >= since)
-    ) or 0
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(LoginAttempt)
+            .where(
+                LoginAttempt.email == email,
+                LoginAttempt.success.is_(False),
+                LoginAttempt.created_at >= since,
+            )
+        )
+        or 0
+    )
 
 
 def get_settings(session: Session, user_id: uuid.UUID) -> UserSettings | None:

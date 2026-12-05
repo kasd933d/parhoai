@@ -70,7 +70,7 @@ class Style(BaseModel):
 
     def key(self) -> str:
         """Compact persisted key, e.g. ``roman_urdu+steps`` (messages.style)."""
-        parts = [self.language]
+        parts: list[str] = [self.language]
         if self.step_by_step:
             parts.append("steps")
         if self.with_examples:
@@ -83,7 +83,9 @@ class Style(BaseModel):
         if not key:
             return cls()
         parts = key.split("+")
-        language = parts[0] if parts[0] in ("english", "simple_english", "roman_urdu") else "english"
+        language = (
+            parts[0] if parts[0] in ("english", "simple_english", "roman_urdu") else "english"
+        )
         return cls(
             language=language,  # type: ignore[arg-type]
             step_by_step="steps" in parts,

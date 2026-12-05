@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any, cast
 
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.db.models import Chunk, Document
@@ -43,9 +45,12 @@ def find_by_hash(session: Session, user_id: uuid.UUID, file_hash: str) -> Docume
 
 def count_documents(session: Session, user_id: uuid.UUID) -> int:
     """Document quota check (FR-DOC-2)."""
-    return session.scalar(
-        select(func.count()).select_from(Document).where(Document.user_id == user_id)
-    ) or 0
+    return (
+        session.scalar(
+            select(func.count()).select_from(Document).where(Document.user_id == user_id)
+        )
+        or 0
+    )
 
 
 def update_status(
@@ -83,11 +88,15 @@ def delete(session: Session, user_id: uuid.UUID, document_id: uuid.UUID) -> bool
         sa_delete(Document).where(Document.id == document_id, Document.user_id == user_id)
     )
     session.flush()
-    return result.rowcount > 0
+    # session.execute() is typed Result; DELETE returns CursorResult (has rowcount).
+    return cast("CursorResult[Any]", result).rowcount > 0
 
 
 def count_chunks(session: Session, document_id: uuid.UUID) -> int:
     """Number of indexed chunks for a document."""
-    return session.scalar(
-        select(func.count()).select_from(Chunk).where(Chunk.document_id == document_id)
-    ) or 0
+    return (
+        session.scalar(
+            select(func.count()).select_from(Chunk).where(Chunk.document_id == document_id)
+        )
+        or 0
+    )

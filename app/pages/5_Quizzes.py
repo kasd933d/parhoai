@@ -56,8 +56,10 @@ def _attempt_tab() -> None:
         return
 
     # ---- Setup card ----
-    st.markdown('<div class="ph-card"><h3 style="margin-top:0;">⚙️ Quiz setup</h3></div>',
-                unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ph-card"><h3 style="margin-top:0;">⚙️ Quiz setup</h3></div>',
+        unsafe_allow_html=True,
+    )
     c1, c2, c3, c4 = st.columns([1, 1, 1, 1])
     n = c1.selectbox("Questions", [5, 10, 15], key="quiz_n")
     difficulty_label = c2.selectbox(
@@ -65,12 +67,15 @@ def _attempt_tab() -> None:
     )
     difficulty = next(d for d, label in DIFFICULTY_LABELS.items() if label == difficulty_label)
     language_key = c3.selectbox(
-        "Language", list(LANGUAGE_LABELS.keys()), format_func=lambda k: LANGUAGE_LABELS[k],
-        key="quiz_lang", index=0,
+        "Language",
+        list(LANGUAGE_LABELS.keys()),
+        format_func=lambda k: LANGUAGE_LABELS[k],
+        key="quiz_lang",
+        index=0,
     )
 
     # Topic focus from cached topics (FR-QUIZ-1).
-    topic_options = {"All topics": None}
+    topic_options: dict[str, uuid.UUID | None] = {"All topics": None}
     try:
         from app.services.summary_service import get_topics
 
@@ -87,8 +92,12 @@ def _attempt_tab() -> None:
         try:
             with st.spinner(f"Writing {n} questions from your document…"):
                 quiz = quiz_service.generate(
-                    user_id, document_id, n=n, difficulty=difficulty,
-                    topic_id=topic_id, style=style,
+                    user_id,
+                    document_id,
+                    n=n,
+                    difficulty=difficulty,
+                    topic_id=topic_id,
+                    style=style,
                 )
             st.session_state["active_quiz_id"] = str(quiz.id)
             st.session_state["quiz_started_at"] = datetime.now(UTC).isoformat()
@@ -128,15 +137,22 @@ def _render_attempt() -> None:
         st.markdown(
             f'<div class="ph-card" style="margin-bottom:12px;">'
             f'<div class="ph-subtitle" style="font-size:.8rem;">Question {i} of {len(questions)}'
-            f' · {q.difficulty.title()}</div>'
+            f" · {q.difficulty.title()}</div>"
             f'<p style="margin:.3rem 0 .6rem;font-weight:600;">{i}. {q.question}</p></div>',
             unsafe_allow_html=True,
         )
         current = answers.get(str(q.id))
+        opts = q.options
+
+        def _option_label(idx: int, _opts: list[str] = opts) -> str:
+            # Default arg binds the loop variable (ruff B023) and keeps the
+            # one-argument signature st.radio's overload expects.
+            return f"{chr(65 + idx)}. {_opts[idx]}"
+
         choice = st.radio(
             "Options",
             options=list(range(4)),
-            format_func=lambda idx, opts=q.options: f"{chr(65 + idx)}. {opts[idx]}",
+            format_func=_option_label,
             index=current if current is not None else -1,
             key=f"opt_{q.id}",
             label_visibility="collapsed",
@@ -164,8 +180,13 @@ def _render_attempt() -> None:
         except ParhoError as exc:
             st.error(exc.user_message)
     if c1.button("↩️ Discard quiz", key="discard_quiz"):
-        for key in ("active_quiz_id", "quiz_answers", "quiz_started_at",
-                    "submitted_attempt_id", "submit_confirmed"):
+        for key in (
+            "active_quiz_id",
+            "quiz_answers",
+            "quiz_started_at",
+            "submitted_attempt_id",
+            "submit_confirmed",
+        ):
             st.session_state.pop(key, None)
         st.rerun()
 
@@ -222,8 +243,13 @@ def _render_results(attempt_id: uuid.UUID) -> None:
         st.session_state.pop("submitted_attempt_id", None)
         st.rerun()
     if c2.button("🆕 New quiz", key="new_quiz"):
-        for key in ("active_quiz_id", "quiz_answers", "quiz_started_at",
-                    "submitted_attempt_id", "submit_confirmed"):
+        for key in (
+            "active_quiz_id",
+            "quiz_answers",
+            "quiz_started_at",
+            "submitted_attempt_id",
+            "submit_confirmed",
+        ):
             st.session_state.pop(key, None)
         st.rerun()
     if c3.button("🎓 Study weak topics", key="study_weak"):
@@ -233,33 +259,24 @@ def _render_results(attempt_id: uuid.UUID) -> None:
 
 def _history_tab() -> None:
     """Attempt history table (FR-QUIZ-7)."""
-    attempts = quiz_service.history(user_id)
-    if not attempts:
+    rows_data = quiz_service.history_rows(user_id)
+    if not rows_data:
         components.empty_state(
             title="No attempts yet",
             message="Generate a quiz and answer it — your scores will appear here.",
             icon="📜",
         )
         return
-    from app.db.engine import session_scope
-    from app.db.repositories import documents as docs_repo
-    from app.db.repositories import quiz as quiz_repo
 
-    rows = []
-    for a in attempts[:30]:
-        with session_scope() as session:
-            quiz = quiz_repo.get_quiz(session, user_id, a.quiz_id)
-            doc = (
-                docs_repo.get_by_id(session, user_id, quiz.document_id) if quiz else None
-            )
-        rows.append(
-            {
-                "Date": a.submitted_at.strftime("%d %b %Y %H:%M"),
-                "Document": doc.filename if doc else "—",
-                "Score": f"{a.score}/{a.total}",
-                "Percent": f"{a.score / a.total * 100:.0f}%" if a.total else "—",
-            }
-        )
+    rows = [
+        {
+            "Date": a.submitted_at.strftime("%d %b %Y %H:%M"),
+            "Document": filename or "—",
+            "Score": f"{a.score}/{a.total}",
+            "Percent": f"{a.score / a.total * 100:.0f}%" if a.total else "—",
+        }
+        for a, filename in rows_data[:30]
+    ]
     st.dataframe(rows, use_container_width=True, hide_index=True)
 
 

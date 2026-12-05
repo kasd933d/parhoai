@@ -6,12 +6,14 @@ Practice quiz actions + revision Q&A expanders.
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC
+from typing import cast
 
 import streamlit as st
 
 from app.core.errors import ParhoError
-from app.core.types import Difficulty, Style
+from app.core.types import Difficulty, Language, Style
 from app.services import explain_service, quiz_service, study_service
 from app.ui import components, state
 
@@ -45,8 +47,7 @@ def main() -> None:
     # ---- Top: readiness + suggested next (FR-STUDY-4) ----
     left, right = st.columns([1, 2])
     with left:
-        st.markdown(components.progress_ring(overview.readiness, size=150),
-                    unsafe_allow_html=True)
+        st.markdown(components.progress_ring(overview.readiness, size=150), unsafe_allow_html=True)
         st.caption("Document readiness")
     with right:
         if overview.next_topic:
@@ -86,12 +87,10 @@ def main() -> None:
             if a1.button("Explain", key=f"st_ex_{item.topic.id}", use_container_width=True):
                 st.session_state["study_action"] = ("explain", str(item.topic.id))
                 st.rerun()
-            if a2.button("Revision Q&A", key=f"st_rev_{item.topic.id}",
-                         use_container_width=True):
+            if a2.button("Revision Q&A", key=f"st_rev_{item.topic.id}", use_container_width=True):
                 st.session_state["study_action"] = ("revision", str(item.topic.id))
                 st.rerun()
-            if a3.button("Practice quiz", key=f"st_quiz_{item.topic.id}",
-                         use_container_width=True):
+            if a3.button("Practice quiz", key=f"st_quiz_{item.topic.id}", use_container_width=True):
                 _start_topic_quiz(document_id, item.topic.id)
 
     _render_study_action(document_id)
@@ -132,38 +131,36 @@ def _render_study_action(document_id) -> None:  # type: ignore[no-untyped-def]
         st.rerun()
 
     if kind == "explain":
-        _explain_topic(topic)
+        _explain_topic(document_id, topic)
     elif kind == "revision":
         _revision_qa(document_id, topic)
 
 
 def _find_topic(topic_id: str):  # type: ignore[no-untyped-def]
-    import uuid as _uuid
-
-    from app.db.engine import session_scope
-    from app.db.repositories import quiz as quiz_repo
-
-    with session_scope() as session:
-        return quiz_repo.get_topic(session, _uuid.UUID(topic_id))
+    """Load a topic by id through the study service (no SQL in pages, §12.3)."""
+    return study_service.get_topic(uuid.UUID(topic_id))
 
 
-def _explain_topic(topic) -> None:  # type: ignore[no-untyped-def]
+def _explain_topic(document_id: uuid.UUID, topic) -> None:  # type: ignore[no-untyped-def]
     """Explain the topic via the document-grounded explanation service."""
     style_key = st.segmented_control(
         "Style",
         ["simple_english", "roman_urdu", "english"],
-        format_func=lambda k: {"simple_english": "Simple English",
-                               "roman_urdu": "Roman Urdu",
-                               "english": "English"}[k],
+        format_func=lambda k: {
+            "simple_english": "Simple English",
+            "roman_urdu": "Roman Urdu",
+            "english": "English",
+        }[k],
         key="study_ex_style",
         default="simple_english",
     )
     if st.button("Explain now", key="study_ex_go", type="primary"):
-        style = Style(language=style_key or "simple_english")
+        # segmented_control returns str | None; narrow to the Language literals.
+        language = cast(Language, style_key or "simple_english")
+        style = Style(language=language)
         try:
             with st.spinner("Explaining from your document…"):
-                result = explain_service.explain(user_id, state.get_active_document_id(),
-                                                 topic.name, style)
+                result = explain_service.explain(user_id, document_id, topic.name, style)
             st.session_state["study_ex_output"] = result.text
             st.session_state["study_ex_found"] = result.found
         except ParhoError as exc:

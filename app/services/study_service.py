@@ -78,8 +78,9 @@ def overview(user_id: uuid.UUID, document_id: uuid.UUID) -> StudyOverview:
     require_ready(user_id, document_id)
     topics = get_topics(user_id, document_id)
     with session_scope() as session:
-        progress = progress_repo.for_document(user_id=user_id, session=session,
-                                              topic_ids=[t.id for t in topics])
+        progress = progress_repo.for_document(
+            user_id=user_id, session=session, topic_ids=[t.id for t in topics]
+        )
 
     items: list[TopicProgress] = []
     for topic in topics:
@@ -102,8 +103,10 @@ def overview(user_id: uuid.UUID, document_id: uuid.UUID) -> StudyOverview:
     attempted = [i for i in items if i.answered > 0]
     not_started = [i for i in items if i.answered == 0]
     # Order not-started by importance (repo already sorts by importance desc).
-    next_topic = min(attempted, key=lambda i: i.mastery) if attempted else (
-        not_started[0] if not_started else None
+    next_topic = (
+        min(attempted, key=lambda i: i.mastery)
+        if attempted
+        else (not_started[0] if not_started else None)
     )
 
     return StudyOverview(readiness=readiness, topics=items, next_topic=next_topic)
@@ -116,6 +119,12 @@ class QAPair:
     question: str
     answer: str
     pages: list[int]
+
+
+def get_topic(topic_id: uuid.UUID) -> Topic | None:
+    """Fetch a topic by id (Study Mode explain/revision panel). None if unknown."""
+    with session_scope() as session:
+        return quiz_repo.get_topic(session, topic_id)
 
 
 def revision_questions(
@@ -134,9 +143,13 @@ def revision_questions(
 
     # Context: chunks whose pages overlap the topic's page range.
     relevant = [
-        r for r in rows
+        r
+        for r in rows
         if stored.page_start is None
-        or (r.page_start <= (stored.page_end or r.page_end) and r.page_end >= (stored.page_start or r.page_start))
+        or (
+            r.page_start <= (stored.page_end or r.page_end)
+            and r.page_end >= (stored.page_start or r.page_start)
+        )
     ]
     if not relevant:
         relevant = rows[:8]

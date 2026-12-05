@@ -9,9 +9,7 @@ from __future__ import annotations
 import streamlit as st
 
 from app.core.errors import ParhoError
-from app.db.engine import session_scope
-from app.db.repositories import quiz as quiz_repo
-from app.services import document_service, study_service
+from app.services import document_service, quiz_service, study_service
 from app.ui import components, state
 
 st.set_page_config(page_title="Dashboard — ParhoAI", page_icon="🏠", layout="wide")
@@ -33,8 +31,9 @@ def main() -> None:
     greeting = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
     active_doc = next((d for d in documents if d.id == active_id), None)
     chip = (
-        f'<span class="ph-chip">📄 {active_doc.filename}</span>' if active_doc else
-        '<span class="ph-chip">No active document</span>'
+        f'<span class="ph-chip">📄 {active_doc.filename}</span>'
+        if active_doc
+        else '<span class="ph-chip">No active document</span>'
     )
     st.markdown(
         f'<div style="display:flex;justify-content:space-between;align-items:center;'
@@ -48,9 +47,7 @@ def main() -> None:
         return
 
     # ---- Metric cards (PRD §11.3 B) ----
-    with session_scope() as session:
-        attempt_count = quiz_repo.count_attempts(session, user_id)
-        avg_score = quiz_repo.average_score(session, user_id)
+    attempt_count, avg_score = quiz_service.stats(user_id)
 
     readiness = 0.0
     if active_doc and active_doc.status == "ready":
@@ -82,8 +79,12 @@ def main() -> None:
             overview = study_service.overview(user_id, active_doc.id)
             if overview.next_topic:
                 actions.append(
-                    ("🎓", "Continue studying",
-                     f"Next: {overview.next_topic.topic.name}", "6_Study_Mode.py")
+                    (
+                        "🎓",
+                        "Continue studying",
+                        f"Next: {overview.next_topic.topic.name}",
+                        "6_Study_Mode.py",
+                    )
                 )
         except ParhoError:
             pass
@@ -103,22 +104,15 @@ def main() -> None:
 
     # ---- Recent activity (last 5) ----
     st.markdown("#### 🕘 Recent activity")
-    attempts = quiz_service_history()
+    attempts = quiz_service.history(user_id)
     if not attempts:
         st.caption("No activity yet — upload a PDF and start asking questions!")
     for a in attempts[:5]:
         st.markdown(
             f'<span class="ph-chip">🎯 Quiz {a.score}/{a.total} · '
-            f'{a.submitted_at.strftime("%d %b %H:%M")}</span> ',
+            f"{a.submitted_at.strftime('%d %b %H:%M')}</span> ",
             unsafe_allow_html=True,
         )
-
-
-def quiz_service_history():  # type: ignore[no-untyped-def]
-    """Attempts newest-first for the activity strip."""
-    from app.services import quiz_service
-
-    return quiz_service.history(user_id)
 
 
 def _empty_dashboard() -> None:
@@ -126,7 +120,7 @@ def _empty_dashboard() -> None:
     components.empty_state(
         title="Upload your first PDF",
         message="ParhoAI turns your notes into a personal tutor — ask questions, "
-                "get summaries, take quizzes.",
+        "get summaries, take quizzes.",
         icon="📚",
     )
     st.markdown(

@@ -25,6 +25,7 @@ from app.core.logging import get_logger
 from app.core.types import Difficulty, Style
 from app.db.engine import session_scope
 from app.db.models import AttemptAnswer, Quiz, QuizAttempt, QuizQuestion
+from app.db.repositories import documents as docs_repo
 from app.db.repositories import quiz as quiz_repo
 from app.services import rate_limit_service
 from app.services.document_service import require_ready
@@ -163,8 +164,11 @@ def generate(
     def _attempt(raw_prompt: str) -> list[QuestionIn]:
         with rate_limit_service.timed_usage(user_id, "quiz", llm.name) as usage:
             result = llm.generate(
-                system=system, prompt=raw_prompt, temperature=0.3,
-                max_output_tokens=3000, json_mode=True,
+                system=system,
+                prompt=raw_prompt,
+                temperature=0.3,
+                max_output_tokens=3000,
+                json_mode=True,
             )
             usage.record_tokens(result.input_tokens, result.output_tokens)
         return validate_quiz_json(result.text, valid_pages)
@@ -173,9 +177,7 @@ def generate(
 
     # FR-QUIZ-3: invalid → one repair retry; still <70% valid → error.
     if len(questions) < n:
-        repaired = _attempt(
-            quiz_prompts.build_user_prompt(context_block, topic_name)
-        )
+        repaired = _attempt(quiz_prompts.build_user_prompt(context_block, topic_name))
         # Merge with first attempt, de-duplicating by question text.
         seen = {" ".join(q.question.lower().split()) for q in questions}
         for q in repaired:
@@ -263,8 +265,9 @@ def _topic_context(document_id: uuid.UUID, topic_name: str, pages: list[tuple[in
 class AttemptResult:
     """Scored attempt returned to the UI."""
 
-    def __init__(self, attempt: QuizAttempt, answers: list[AttemptAnswer],
-                 questions: list[QuizQuestion]) -> None:
+    def __init__(
+        self, attempt: QuizAttempt, answers: list[AttemptAnswer], questions: list[QuizQuestion]
+    ) -> None:
         self.attempt = attempt
         self.answers = answers
         self.questions = questions
@@ -325,11 +328,12 @@ def submit(
                 selected = None
             else:
                 try:
-                    selected = int(raw)
+                    parsed: int | None = int(raw)
                 except (TypeError, ValueError):
-                    selected = None
-                if selected < 0 or selected > 3:
-                    selected = None
+                    parsed = None
+                # `parsed is not None` must come first: a malformed answer
+                # previously fell through to `None < 0` → TypeError (mypy find).
+                selected = parsed if parsed is not None and 0 <= parsed <= 3 else None
             correct = selected is not None and selected == q.correct_index
             if correct:
                 score += 1  # unanswered counts as incorrect (AC-QUIZ-2)
@@ -398,6 +402,34 @@ def history(user_id: uuid.UUID, document_id: uuid.UUID | None = None) -> list[Qu
     """Attempt history for the user (optionally one document)."""
     with session_scope() as session:
         return quiz_repo.list_attempts(session, user_id, document_id)
+
+
+def stats(user_id: uuid.UUID) -> tuple[int, float | None]:
+    """(attempt count, average score %) for the Dashboard/Settings metrics."""
+    with session_scope() as session:
+        return (
+            quiz_repo.count_attempts(session, user_id),
+            quiz_repo.average_score(session, user_id),
+        )
+
+
+def history_rows(user_id: uuid.UUID) -> list[tuple[QuizAttempt, str | None]]:
+    """Recent attempts paired with the source document's filename (FR-QUIZ-7).
+
+    One query round instead of two repo calls per row from the page layer.
+    """
+    with session_scope() as session:
+        attempts = quiz_repo.list_attempts(session, user_id)
+        rows: list[tuple[QuizAttempt, str | None]] = []
+        for attempt in attempts:
+            quiz = quiz_repo.get_quiz(session, user_id, attempt.quiz_id)
+            doc = (
+                docs_repo.get_by_id(session, user_id, quiz.document_id)
+                if quiz is not None
+                else None
+            )
+            rows.append((attempt, doc.filename if doc is not None else None))
+        return rows
 
 
 def attempt_detail(user_id: uuid.UUID, attempt_id: uuid.UUID) -> AttemptResult:

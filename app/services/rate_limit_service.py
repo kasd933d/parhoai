@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from app.core.config import get_settings
 from app.core.errors import ParhoError
@@ -99,7 +100,7 @@ class timed_usage:
         self._started = time.monotonic()
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> bool:  # noqa: ANN001
+    def __exit__(self, exc_type, exc, tb) -> Literal[False]:  # noqa: ANN001
         latency_ms = int((time.monotonic() - self._started) * 1000)
         if exc is not None:
             name = type(exc).__name__

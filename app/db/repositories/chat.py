@@ -7,8 +7,10 @@ only reachable after the parent session's ownership has been verified (§14).
 from __future__ import annotations
 
 import uuid
+from typing import Any, cast
 
 from sqlalchemy import delete, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.db.models import ChatSession, Message
@@ -85,13 +87,17 @@ def clear_messages(session: Session, session_id: uuid.UUID) -> int:
     """Delete all messages of a session (FR-CHAT-7). Returns count removed."""
     result = session.execute(delete(Message).where(Message.session_id == session_id))
     session.flush()
-    return result.rowcount or 0
+    # session.execute() is typed Result; DELETE returns CursorResult (has rowcount).
+    return cast("CursorResult[Any]", result).rowcount or 0
 
 
 def count_messages(session: Session, session_id: uuid.UUID) -> int:
     """Message count (used for session titles / empty-state checks)."""
     from sqlalchemy import func
 
-    return session.scalar(
-        select(func.count()).select_from(Message).where(Message.session_id == session_id)
-    ) or 0
+    return (
+        session.scalar(
+            select(func.count()).select_from(Message).where(Message.session_id == session_id)
+        )
+        or 0
+    )

@@ -134,9 +134,7 @@ def _process(user_id: uuid.UUID, doc_id: uuid.UUID, data: bytes, cb: ProgressCal
 
     # Empty/scanned thresholds (§10.2)
     cb("validating", "Checking for readable text…")
-    validate_text_presence(
-        [t for _, t in pages_text], image_page_count=extracted.image_page_count
-    )
+    validate_text_presence([t for _, t in pages_text], image_page_count=extracted.image_page_count)
 
     # ---- Chunk (page-aware, §13.3) ----
     cb("indexing", "Splitting into chunks…")
@@ -226,11 +224,27 @@ def get_document(user_id: uuid.UUID, document_id: uuid.UUID) -> Document:
         return document
 
 
+def count_documents(user_id: uuid.UUID) -> int:
+    """Number of documents owned by the user (Settings "data & usage")."""
+    with session_scope() as session:
+        return docs_repo.count_documents(session, user_id)
+
+
 def delete_document(user_id: uuid.UUID, document_id: uuid.UUID) -> None:
     """Delete a document; derived data cascades (FR-DOC-8)."""
     with session_scope() as session:
         if not docs_repo.delete(session, user_id, document_id):
             raise NotFoundError()
+
+
+def delete_all_documents(user_id: uuid.UUID) -> int:
+    """Delete every document the user owns (Settings "delete all"). Returns count."""
+    deleted = 0
+    with session_scope() as session:
+        for doc in docs_repo.list_documents(session, user_id):
+            if docs_repo.delete(session, user_id, doc.id):
+                deleted += 1
+    return deleted
 
 
 def reindex_document(

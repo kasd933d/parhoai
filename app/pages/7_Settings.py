@@ -10,11 +10,7 @@ import streamlit as st
 
 from app.core.config import get_settings
 from app.core.types import LANGUAGE_LABELS
-from app.db.engine import session_scope
-from app.db.repositories import documents as docs_repo
-from app.db.repositories import quiz as quiz_repo
-from app.db.repositories import users as users_repo
-from app.services import auth_service, rate_limit_service
+from app.services import auth_service, document_service, quiz_service, rate_limit_service
 from app.ui import components, state
 
 st.set_page_config(page_title="Settings — ParhoAI", page_icon="⚙️", layout="wide")
@@ -46,34 +42,39 @@ def _profile() -> None:
 def _preferences() -> None:
     """Theme, default language, default quiz difficulty (PRD §8.8)."""
     st.markdown("#### 🎨 Preferences")
-    with session_scope() as session:
-        current = users_repo.get_settings(session, user_id)
-        theme = current.theme if current else "system"
-        language = current.default_language if current else "simple_english"
-        difficulty = current.default_difficulty if current else "mixed"
+    current = auth_service.get_preferences(user_id)
+    theme = current.theme if current else "system"
+    language = current.default_language if current else "simple_english"
+    difficulty = current.default_difficulty if current else "mixed"
 
     c1, c2, c3 = st.columns(3)
     new_theme = c1.selectbox(
-        "Theme", ["system", "light", "dark"], index=["system", "light", "dark"].index(theme),
-        key="set_theme", format_func=lambda v: {"system": "System", "light": "Light",
-                                                 "dark": "Dark"}[v],
+        "Theme",
+        ["system", "light", "dark"],
+        index=["system", "light", "dark"].index(theme),
+        key="set_theme",
+        format_func=lambda v: {"system": "System", "light": "Light", "dark": "Dark"}[v],
     )
     new_lang = c2.selectbox(
-        "Default answer language", list(LANGUAGE_LABELS.keys()),
+        "Default answer language",
+        list(LANGUAGE_LABELS.keys()),
         index=list(LANGUAGE_LABELS.keys()).index(language) if language in LANGUAGE_LABELS else 0,
-        format_func=lambda k: LANGUAGE_LABELS[k], key="set_lang",
+        format_func=lambda k: LANGUAGE_LABELS[k],
+        key="set_lang",
     )
     new_diff = c3.selectbox(
-        "Default quiz difficulty", ["easy", "medium", "hard", "mixed"],
+        "Default quiz difficulty",
+        ["easy", "medium", "hard", "mixed"],
         index=["easy", "medium", "hard", "mixed"].index(difficulty),
         key="set_diff",
     )
     if st.button("Save preferences", type="primary", key="save_prefs"):
-        with session_scope() as session:
-            users_repo.update_settings(
-                session, user_id, theme=new_theme, default_language=new_lang,
-                default_difficulty=new_diff,
-            )
+        auth_service.save_preferences(
+            user_id,
+            theme=new_theme,
+            default_language=new_lang,
+            default_difficulty=new_diff,
+        )
         components.toast_success("Preferences saved.")
 
 
@@ -82,9 +83,8 @@ def _data_section() -> None:
     st.markdown("#### 📊 Data & usage")
 
     quota = rate_limit_service.remaining_quota(user_id)
-    with session_scope() as session:
-        doc_count = docs_repo.count_documents(session, user_id)
-        attempt_count = quiz_repo.count_attempts(session, user_id)
+    doc_count = document_service.count_documents(user_id)
+    attempt_count, _avg = quiz_service.stats(user_id)
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Documents", doc_count)
@@ -104,9 +104,7 @@ def _data_section() -> None:
         st.warning("This permanently deletes ALL your documents, chats, quizzes and progress.")
         d1, d2 = st.columns(2)
         if d1.button("Yes, delete everything", key="del_docs_yes", type="primary"):
-            with session_scope() as session:
-                for doc in docs_repo.list_documents(session, user_id):
-                    docs_repo.delete(session, user_id, doc.id)
+            document_service.delete_all_documents(user_id)
             state.set_active_document(None)
             st.session_state.pop("confirm_del_docs", None)
             components.toast_success("All documents deleted.")
@@ -121,8 +119,12 @@ def _data_section() -> None:
         st.error("This deletes your account and ALL data permanently. This cannot be undone.")
         typed = st.text_input('Type "DELETE" to confirm', key="del_account_confirm")
         a1, a2 = st.columns(2)
-        if a1.button("Permanently delete my account", key="del_account_yes",
-                     type="primary", disabled=typed != "DELETE"):
+        if a1.button(
+            "Permanently delete my account",
+            key="del_account_yes",
+            type="primary",
+            disabled=typed != "DELETE",
+        ):
             auth_service.delete_account(user_id)
             state.logout()
         if a2.button("Cancel", key="del_account_no"):

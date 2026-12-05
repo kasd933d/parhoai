@@ -49,11 +49,17 @@ def logout() -> None:
     st.rerun()
 
 
-def require_login() -> uuid.UUID | None:
-    """Gate for every protected page; returns the user id or stops rendering."""
+def require_login() -> uuid.UUID:
+    """Gate for every protected page; returns the user id or stops rendering.
+
+    ``st.stop()`` aborts the run by raising, but its stubs are typed ``None`` —
+    the explicit raise below is unreachable at runtime and only tells mypy the
+    same thing.
+    """
     if not is_authenticated():
         st.warning("Please log in to continue.")
         st.stop()
+        raise RuntimeError("unreachable: st.stop() did not abort the run")
     return get_user_id()
 
 
@@ -71,7 +77,7 @@ def set_active_document(document_id: uuid.UUID | None) -> None:
     st.session_state[KEY_ACTIVE_DOC] = str(document_id) if document_id else None
 
 
-def require_active_document() -> uuid.UUID | None:
+def require_active_document() -> uuid.UUID:
     """Stop rendering with a friendly empty state when no document is selected."""
     doc_id = get_active_document_id()
     if doc_id is None:
@@ -84,6 +90,7 @@ def require_active_document() -> uuid.UUID | None:
             action_page="2_Documents.py",
         )
         st.stop()
+        raise RuntimeError("unreachable: st.stop() did not abort the run")
     return doc_id
 
 
@@ -92,15 +99,13 @@ def require_active_document() -> uuid.UUID | None:
 # --------------------------------------------------------------------------- #
 def get_default_style() -> Style:
     """Build the default Style from the user's saved settings (PRD §8.8)."""
-    from app.db.engine import session_scope
-    from app.db.repositories import users as users_repo
+    from app.services import auth_service
 
     language = "simple_english"
     try:
-        with session_scope() as session:
-            settings = users_repo.get_settings(session, get_user_id())
-            if settings is not None:
-                language = settings.default_language
+        prefs = auth_service.get_preferences(get_user_id())
+        if prefs is not None:
+            language = prefs.default_language
     except Exception:  # noqa: BLE001 - preferences are non-critical
         pass
     return Style(language=language)  # type: ignore[arg-type]

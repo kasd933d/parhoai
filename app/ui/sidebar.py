@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from app.db.engine import session_scope
-from app.db.repositories import documents as docs_repo
+from app.services import document_service
 from app.ui import state
 
 
@@ -22,8 +21,7 @@ def render() -> None:
         st.divider()
 
         # ---- Active document selector (PRD §11.2 footer) ----
-        with session_scope() as session:
-            docs = [d for d in docs_repo.list_documents(session, user_id) if d.status == "ready"]
+        docs = [d for d in document_service.list_documents(user_id) if d.status == "ready"]
         if docs:
             options = {f"{d.filename}": d.id for d in docs}
             labels = list(options.keys())

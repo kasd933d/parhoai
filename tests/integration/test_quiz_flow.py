@@ -135,6 +135,30 @@ def test_all_correct_scores_full(user_id: uuid.UUID, ready_doc: uuid.UUID) -> No
     assert result.percent == 100.0
 
 
+def test_submit_tolerates_malformed_answer_values(user_id: uuid.UUID, ready_doc: uuid.UUID) -> None:
+    """Non-numeric / out-of-range answers score as unanswered — never raise.
+
+    Regression (found by mypy during the M9 hardening pass): when ``int(raw)``
+    raised, ``selected`` became ``None`` and the bounds check then evaluated
+    ``None < 0`` → TypeError, crashing the whole submission.
+    """
+    quiz = quiz_service.generate(user_id, ready_doc, n=5)
+    questions = quiz_service.get_questions(user_id, quiz.id)
+    answers: dict[str, int | None] = {}
+    answers[str(questions[0].id)] = "not-a-number"  # type: ignore[dict-item]
+    answers[str(questions[1].id)] = 99  # out of range → treated as unanswered
+
+    result = quiz_service.submit(user_id, quiz.id, answers)
+    assert result.total == 5
+    assert result.score == 0
+    assert result.percent == 0.0
+    # Malformed values persisted as unanswered, not as a bogus selection.
+    detail = quiz_service.attempt_detail(user_id, result.attempt.id)
+    by_q = {a.question_id: a for a in detail.answers}
+    assert by_q[questions[0].id].selected_index is None
+    assert by_q[questions[1].id].selected_index is None
+
+
 def test_topic_breakdown(user_id: uuid.UUID, ready_doc: uuid.UUID) -> None:
     # PRD §10.5 allows only 5, 10 or 15 questions per quiz.
     quiz = quiz_service.generate(user_id, ready_doc, n=5)
@@ -160,8 +184,9 @@ def test_foreign_attempt_detail_not_found(user_id: uuid.UUID, ready_doc: uuid.UU
         quiz_service.attempt_detail(user_id, result.attempt.id)
 
 
-def test_invalid_quiz_json_raises_generation_error(user_id: uuid.UUID, ready_doc: uuid.UUID,
-                                                   fake_ai) -> None:
+def test_invalid_quiz_json_raises_generation_error(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai
+) -> None:
     """FR-QUIZ-3: <70% valid after retry → clear error, no partial quiz."""
     llm, _ = fake_ai
     llm.reply = "this is not json"
