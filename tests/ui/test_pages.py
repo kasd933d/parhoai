@@ -371,6 +371,80 @@ def test_chat_failed_ask_shows_error_without_empty_bubble(
     assert not empty, "a failed ask must not render an empty assistant bubble"
 
 
+def test_chat_streamed_ask_renders_answer_and_history(
+    authed: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-CHAT-9/M10: the answer streams into the bubble and persists.
+
+    The page ends with ``st.rerun()``, so the final tree re-renders the
+    exchange from history — the streamed text must survive that reload.
+    """
+    from app.ai.rag.retriever import RetrievedChunk
+    from tests.conftest import FakeEmbedder, FakeStreamingLLM
+
+    user_id = uuid.UUID(str(authed.session_state["user_id"]))
+    doc_id = _ready_document(user_id)
+
+    llm = FakeStreamingLLM()
+    monkeypatch.setattr("app.services.chat_service.get_llm", lambda: llm)
+    monkeypatch.setattr("app.services.chat_service.get_embedder", lambda: FakeEmbedder())
+    chunk = RetrievedChunk(
+        chunk_id="stream-c1",
+        page_start=1,
+        page_end=1,
+        text="Photosynthesis is how plants make food from sunlight.",
+        score=0.9,
+    )
+    monkeypatch.setattr("app.services.chat_service.retrieve", lambda *a, **k: [chunk])
+
+    test = _run_page("3_Chat.py", authed, doc_id)
+    test.chat_input[0].set_value("What is photosynthesis?")
+    test.run()
+    assert not test.exception, [str(e.value) for e in test.exception]
+    assert llm.stream_calls, "the chat page must use the streaming provider (FR-CHAT-9)"
+    text = _text(test)
+    assert "Plants make food using sunlight. [p.1]" in text
+    assert "What is photosynthesis?" in text  # user turn re-rendered from history
+    # Sources survived the post-stream rerun (FR-CHAT-3).
+    assert "Sources" in text or any("Sources" in str(e) for e in getattr(test, "expander", []))
+    # No leftover empty bubble from the streaming container.
+    empty = [m for m in test.chat_message if m.name == "assistant" and not m.children]
+    assert not empty
+
+
+def test_chat_mid_stream_failure_shows_error_and_persists_nothing(
+    authed: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-CHAT-8: a provider dying mid-stream shows §17, saves nothing."""
+    from app.ai.rag.retriever import RetrievedChunk
+    from tests.conftest import FakeEmbedder, FakeStreamingLLM
+
+    user_id = uuid.UUID(str(authed.session_state["user_id"]))
+    doc_id = _ready_document(user_id)
+
+    llm = FakeStreamingLLM(deltas=["partial ", "answer [p.1]"])
+    llm.fail_after = 1  # second delta raises AIUnavailableError
+    monkeypatch.setattr("app.services.chat_service.get_llm", lambda: llm)
+    monkeypatch.setattr("app.services.chat_service.get_embedder", lambda: FakeEmbedder())
+    chunk = RetrievedChunk(
+        chunk_id="stream-c1", page_start=1, page_end=1, text="Plants use sunlight.", score=0.9
+    )
+    monkeypatch.setattr("app.services.chat_service.retrieve", lambda *a, **k: [chunk])
+
+    test = _run_page("3_Chat.py", authed, doc_id)
+    test.chat_input[0].set_value("What is photosynthesis?")
+    test.run()
+    assert not test.exception, [str(e.value) for e in test.exception]
+    assert "Couldn't reach the AI service. Check your connection and try again." in _text(test)
+
+    from app.services import chat_service
+
+    session = chat_service.get_or_create_session(user_id, doc_id)
+    assert chat_service.history(user_id, session.id) == [], (
+        "a mid-stream failure must not persist the exchange"
+    )
+
+
 def test_summaries_page_offers_generation_controls(authed: AppTest) -> None:
     """Summaries page exposes mode/length/language + Generate (FR-SUM-1..4)."""
     doc_id = _ready_document(uuid.UUID(str(authed.session_state["user_id"])))

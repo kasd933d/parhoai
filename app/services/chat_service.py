@@ -7,19 +7,26 @@ Per question:
 4. Below gate → not-found template (no LLM answer call, FR-CHAT-4)
 5. Else → grounded prompt → LLM → validate citations ⊆ retrieved pages
 6. Persist user + assistant messages + sources (failed calls are never saved)
+
+M10 (FR-CHAT-9): :func:`ask_stream` runs steps 1–4 eagerly (so setup errors
+surface before any answer bubble exists) and then streams step 5 as text
+deltas — persistence still happens only for complete, valid answers.
 """
 
 from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
+from app.ai.base import StreamingLLMProvider
 from app.ai.factory import get_embedder, get_llm
 from app.ai.prompts import chat as chat_prompts
 from app.ai.rag import citations as citation_utils
-from app.ai.rag.retriever import retrieve, to_citations
+from app.ai.rag.retriever import RetrievedChunk, retrieve, to_citations
 from app.core.errors import (
     EmptyAIResponseError,
     InputTooLongError,
@@ -115,38 +122,43 @@ def _require_session(session, user_id: uuid.UUID, session_id: uuid.UUID) -> Chat
 # --------------------------------------------------------------------------- #
 # Ask (the heart of RAG)
 # --------------------------------------------------------------------------- #
-def ask(
-    user_id: uuid.UUID,
-    session_id: uuid.UUID,
-    question: str,
-    style: Style | None = None,
-) -> ChatAnswer:
-    """Answer one grounded question with page citations (FR-CHAT-2..8).
-
-    Raises:
-        InputTooLongError: question exceeds 2,000 chars.
-        NotFoundError: session not owned by user.
-        DocumentNotReadyError / AI errors: propagated safe messages.
-    """
-    style = style or Style()
+def _validate_question(question: str) -> str:
+    """Strip and bounds-check the question (SEC-7)."""
     question = (question or "").strip()
     if not question:
         raise InputTooLongError("Please type a question.")
     if len(question) > MAX_QUESTION_CHARS:
         raise InputTooLongError()
+    return question
 
-    # --- Local, non-AI replies (PRD §10.3) — no retrieval, no LLM ---
+
+def _local_reply(question: str) -> str | None:
+    """Static, non-AI replies for greetings/app-help (PRD §10.3), else None."""
     if _GREETING.match(question):
-        turn = _save_turn(user_id, session_id, question, _GREETING_REPLY, style, found=True)
-        return ChatAnswer(text=turn.content, sources=[], found=True)
+        return _GREETING_REPLY
     if _APP_HELP.match(question):
-        turn = _save_turn(user_id, session_id, question, _APP_HELP_REPLY, style, found=True)
-        return ChatAnswer(text=turn.content, sources=[], found=True)
+        return _APP_HELP_REPLY
+    return None
 
-    # --- Ownership + document ---
+
+@dataclass
+class _Prep:
+    """Post-retrieval state needed to generate one answer (§13.4 steps 4–6)."""
+
+    found: bool
+    chunks: list[RetrievedChunk] = field(default_factory=list)
+    allowed_pages: set[int] = field(default_factory=set)
+    user_prompt: str = ""
+
+
+def _prepare(user_id: uuid.UUID, session_id: uuid.UUID, question: str) -> _Prep:
+    """Ownership + quota + rewrite + retrieve + relevance gate (FR-CHAT-2/4).
+
+    Runs eagerly for streaming so setup failures raise before any answer
+    bubble is opened (FR-CHAT-8 / §18.5 QA).
+    """
     with session_scope() as session:
-        chat_session = _require_session(session, user_id, session_id)
-        document_id = chat_session.document_id
+        _require_session(session, user_id, session_id)
         recent = chat_repo.recent_messages(session, session_id, HISTORY_LIMIT)
         history_pairs = [(m.role, m.content) for m in recent]
 
@@ -173,13 +185,53 @@ def ask(
             standalone = rewritten
 
     # --- 2. Retrieve ---
+    with session_scope() as session:
+        chat_session = _require_session(session, user_id, session_id)
+        document_id = chat_session.document_id
     embedder = get_embedder()
     with rate_limit_service.timed_usage(user_id, "embed", embedder.name):
         query_vec = embedder.embed_query(standalone)
-    chunks = retrieve(document_id, query_vec)
+    chunks = retrieve(document_id, query_vec, query_text=standalone)
 
-    # --- 3. Relevance gate (FR-CHAT-4) ---
     if not chunks:
+        return _Prep(found=False)
+
+    # --- 3. Grounded prompt (FR-CHAT-2) ---
+    allowed_pages: set[int] = set()
+    for c in chunks:
+        allowed_pages.update(c.pages)
+    context_block = chat_prompts.format_context([(c.page_start, c.text) for c in chunks])
+    history_snippet = chat_prompts.format_history(history_pairs)
+    user_prompt = chat_prompts.build_user_prompt(context_block, history_snippet, standalone)
+    return _Prep(found=True, chunks=chunks, allowed_pages=allowed_pages, user_prompt=user_prompt)
+
+
+def ask(
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    question: str,
+    style: Style | None = None,
+) -> ChatAnswer:
+    """Answer one grounded question with page citations (FR-CHAT-2..8).
+
+    Raises:
+        InputTooLongError: question exceeds 2,000 chars.
+        NotFoundError: session not owned by user.
+        DocumentNotReadyError / AI errors: propagated safe messages.
+    """
+    style = style or Style()
+    question = _validate_question(question)
+
+    # --- Local, non-AI replies (PRD §10.3) — no retrieval, no LLM ---
+    local = _local_reply(question)
+    if local is not None:
+        turn = _save_turn(user_id, session_id, question, local, style, found=True)
+        return ChatAnswer(text=turn.content, sources=[], found=True)
+
+    prep = _prepare(user_id, session_id, question)
+
+    # --- Relevance gate (FR-CHAT-4) ---
+    if not prep.found:
         turn = _save_turn(
             user_id,
             session_id,
@@ -191,19 +243,12 @@ def ask(
         )
         return ChatAnswer(text=turn.content, sources=[], found=False)
 
-    # --- 4. Grounded generation ---
-    allowed_pages: set[int] = set()
-    for c in chunks:
-        allowed_pages.update(c.pages)
-    context_block = chat_prompts.format_context([(c.page_start, c.text) for c in chunks])
-    history_snippet = chat_prompts.format_history(history_pairs)
-    user_prompt = chat_prompts.build_user_prompt(context_block, history_snippet, standalone)
-
+    # --- Grounded generation ---
     llm = get_llm()
-    text = _generate_grounded(llm, style, user_prompt, allowed_pages, user_id)
+    text = _generate_grounded(llm, style, prep.user_prompt, prep.allowed_pages, user_id)
 
-    # --- 5. Persist (only successful answers — FR-CHAT-8) ---
-    sources = [c.model_dump() for c in to_citations(chunks)]
+    # --- Persist (only successful answers — FR-CHAT-8) ---
+    sources = [c.model_dump() for c in to_citations(prep.chunks)]
     turn = _save_turn(user_id, session_id, question, text, style, found=True, sources=sources)
     from app.core.types import SourceCitation
 
@@ -212,6 +257,110 @@ def ask(
         sources=[SourceCitation(**s) for s in turn.sources],
         found=True,
     )
+
+
+def ask_stream(
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    question: str,
+    style: Style | None = None,
+) -> Iterator[str]:
+    """Stream the grounded answer as text deltas (FR-CHAT-8/9, milestone M10).
+
+    Validation, ownership, quota, rewrite and retrieval run **eagerly** —
+    they raise before this function returns, so the UI can show §17 errors
+    without opening an assistant bubble. Local replies and the not-found
+    template come back as a single-delta iterator. The exchange is persisted
+    only once fully generated (a failed or partially-consumed stream is
+    never saved — FR-CHAT-8).
+    """
+    style = style or Style()
+    question = _validate_question(question)
+
+    # --- Local, non-AI replies (PRD §10.3) — no retrieval, no LLM ---
+    local = _local_reply(question)
+    if local is not None:
+        turn = _save_turn(user_id, session_id, question, local, style, found=True)
+        return iter([turn.content])
+
+    prep = _prepare(user_id, session_id, question)
+
+    # --- Relevance gate (FR-CHAT-4): single-delta not-found template ---
+    if not prep.found:
+        turn = _save_turn(
+            user_id,
+            session_id,
+            question,
+            chat_prompts.not_found_message(style),
+            style,
+            found=False,
+            sources=[],
+        )
+        return iter([turn.content])
+
+    llm = get_llm()
+    if not isinstance(llm, StreamingLLMProvider):
+        # Provider (or test fake) cannot stream: single-delta fallback.
+        text = _generate_grounded(llm, style, prep.user_prompt, prep.allowed_pages, user_id)
+        sources = [c.model_dump() for c in to_citations(prep.chunks)]
+        turn = _save_turn(user_id, session_id, question, text, style, found=True, sources=sources)
+        return iter([turn.content])
+    return _stream_grounded(user_id, session_id, question, style, prep, llm)
+
+
+def _stream_grounded(
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    question: str,
+    style: Style,
+    prep: _Prep,
+    llm: StreamingLLMProvider,
+) -> Iterator[str]:
+    """Yield answer deltas, then validate citations and persist (§13.6).
+
+    The usage row is written when the stream finishes (or fails); the
+    assistant message is saved only after a complete, citation-valid answer.
+    """
+    parts: list[str] = []
+    with rate_limit_service.timed_usage(user_id, "chat", llm.name):
+        for delta in llm.stream(
+            system=chat_prompts.build_system_prompt(style),
+            prompt=prep.user_prompt,
+            temperature=0.2,
+            max_output_tokens=700,
+        ):
+            parts.append(delta)
+            yield delta
+        text = "".join(parts).strip()
+        if not text:
+            raise EmptyAIResponseError()
+
+    # NOT_FOUND token → not found (no answer from general knowledge, FR-CHAT-4).
+    if text.replace("**", "").strip() == chat_prompts.NOT_FOUND_TOKEN:
+        _save_turn(
+            user_id,
+            session_id,
+            question,
+            chat_prompts.not_found_message(style),
+            style,
+            found=False,
+            sources=[],
+        )
+        return
+
+    cleaned, valid, _stripped = citation_utils.validate_citations(text, prep.allowed_pages)
+    if not valid:
+        # §13.6 item 3: retry ONCE (non-streaming — the page re-renders from
+        # history after the run, so the retry text replaces the streamed text).
+        log.info("streamed answer had no valid citations; retrying once")
+        cleaned = _generate_grounded(llm, style, prep.user_prompt, prep.allowed_pages, user_id)
+        if cleaned == chat_prompts.not_found_message(style):
+            # The retry itself declined to answer from the document.
+            _save_turn(user_id, session_id, question, cleaned, style, found=False, sources=[])
+            return
+
+    sources = [c.model_dump() for c in to_citations(prep.chunks)]
+    _save_turn(user_id, session_id, question, cleaned, style, found=True, sources=sources)
 
 
 def _generate_grounded(

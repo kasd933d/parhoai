@@ -83,6 +83,22 @@ def _classify(exc: Exception) -> Exception:
     return exc  # unknown → treated as permanent
 
 
+def to_parho_error(exc: Exception) -> ParhoError:
+    """Map a provider exception to a safe ParhoAI error **without** retrying.
+
+    Used by streaming paths (FR-CHAT-9): once text has been yielded the call
+    cannot be replayed, so transient failures surface immediately with the
+    same §17 messages as the non-streaming path.
+    """
+    if isinstance(exc, ParhoError):
+        return exc
+    classified = _classify(exc)
+    if isinstance(classified, ParhoError):
+        return classified
+    # Permanent or transient-mid-stream: both surface as "couldn't reach".
+    return AIUnavailableError()
+
+
 def call_with_retry(
     fn: Callable[[], T],
     *,

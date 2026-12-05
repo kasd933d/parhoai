@@ -25,6 +25,7 @@ os.environ.setdefault("EMBEDDING_PROVIDER", "gemini")
 from streamlit.runtime.pages_manager import PagesManager  # noqa: E402
 
 from app.core.config import reset_settings_cache  # noqa: E402
+from app.core.errors import AIUnavailableError  # noqa: E402
 from app.db.engine import get_engine, reset_engine, session_scope  # noqa: E402
 from app.db.models import Base  # noqa: E402
 
@@ -128,6 +129,64 @@ class FakeEmbedder:
 
         digest = hashlib.sha256(text.encode("utf-8")).digest()
         return [(b / 255.0) * 2 - 1 for b in digest[:8]]
+
+
+class FakeStreamingLLM:
+    """Streaming LLM stub implementing generate() + stream() (FR-CHAT-9, M10).
+
+    ``stream()`` returns an iterator of text deltas; set ``fail_after`` to
+    raise mid-stream (nothing must then be persisted). Tests only (PRD rule 5).
+    """
+
+    name = "fake"
+
+    def __init__(
+        self,
+        deltas: list[str] | None = None,
+        reply: str = "Plants make food using sunlight. [p.1]",
+    ) -> None:
+        self.deltas = (
+            deltas if deltas is not None else ["Plants make ", "food using sunlight. [p.1]"]
+        )
+        self.reply = reply  # used by generate() (rewrite / citation retry)
+        self.fail_after: int | None = None  # raise once this many deltas were yielded
+        self.stream_calls: list[dict] = []
+        self.generate_calls: list[dict] = []
+
+    def generate(
+        self,
+        *,
+        system: str,
+        prompt: str,
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+        json_mode: bool = False,
+    ) -> object:
+        from app.ai.base import LLMResult
+
+        self.generate_calls.append({"system": system, "prompt": prompt, "json_mode": json_mode})
+        return LLMResult(text=self.reply, input_tokens=10, output_tokens=10, model="fake-model")
+
+    def stream(
+        self,
+        *,
+        system: str,
+        prompt: str,
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+        json_mode: bool = False,
+    ):
+        self.stream_calls.append({"system": system, "prompt": prompt, "json_mode": json_mode})
+        deltas = list(self.deltas)
+        fail_after = self.fail_after
+
+        def _gen():
+            for i, delta in enumerate(deltas):
+                if fail_after is not None and i >= fail_after:
+                    raise AIUnavailableError()
+                yield delta
+
+        return _gen()
 
 
 @pytest.fixture()

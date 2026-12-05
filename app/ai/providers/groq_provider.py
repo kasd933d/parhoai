@@ -5,10 +5,12 @@ Only imported when ``LLM_PROVIDER=groq``. Model ID and key come from config.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from app.ai.base import LLMResult
-from app.ai.retry import call_with_retry
+from app.ai.retry import call_with_retry, to_parho_error
 from app.core.config import get_settings
-from app.core.errors import EmptyAIResponseError, ProviderNotConfiguredError
+from app.core.errors import EmptyAIResponseError, ParhoError, ProviderNotConfiguredError
 from app.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -73,3 +75,53 @@ class GroqLLM:
             )
 
         return call_with_retry(_call, what="llm")
+
+    def stream(
+        self,
+        *,
+        system: str,
+        prompt: str,
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+        json_mode: bool = False,
+    ) -> Iterator[str]:
+        """Stream text deltas from the OpenAI-compatible endpoint (FR-CHAT-9).
+
+        Setup (first delta) runs under retry; later failures are mapped to
+        §17 messages via :func:`to_parho_error` (the stream can't be replayed).
+        """
+        if not self.model:
+            raise ProviderNotConfiguredError()
+
+        def _start() -> tuple[Iterator, str]:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                temperature=temperature,
+                max_tokens=max_output_tokens,
+                response_format={"type": "json_object"} if json_mode else None,
+                stream=True,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ],
+            )
+            iterator = iter(response)
+            for chunk in iterator:
+                choices = getattr(chunk, "choices", None)
+                delta = choices[0].delta.content if choices else None
+                if delta:
+                    return iterator, delta
+            raise EmptyAIResponseError()
+
+        iterator, first = call_with_retry(_start, what="llm")
+        yield first
+        try:
+            for chunk in iterator:
+                choices = getattr(chunk, "choices", None)
+                delta = choices[0].delta.content if choices else None
+                if delta:
+                    yield delta
+        except ParhoError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - mapped to a safe §17 message
+            raise to_parho_error(exc) from exc

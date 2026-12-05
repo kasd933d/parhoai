@@ -7,12 +7,12 @@ Model IDs and API keys come from config — never hardcoded (PRD rule 7).
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 from app.ai.base import LLMResult
-from app.ai.retry import call_with_retry
+from app.ai.retry import call_with_retry, to_parho_error
 from app.core.config import get_settings
-from app.core.errors import EmptyAIResponseError, ProviderNotConfiguredError
+from app.core.errors import EmptyAIResponseError, ParhoError, ProviderNotConfiguredError
 from app.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -96,6 +96,58 @@ class GeminiLLM:
         # Timeout guard: the SDK call runs under retry; wrap with a wall-clock cap.
         result = call_with_retry(_call, what="llm")
         return result
+
+    def stream(
+        self,
+        *,
+        system: str,
+        prompt: str,
+        temperature: float = 0.2,
+        max_output_tokens: int = 1024,
+        json_mode: bool = False,
+    ) -> Iterator[str]:
+        """Stream text deltas (FR-CHAT-9, M10).
+
+        Stream *setup* runs under the usual retry/backoff — the first delta is
+        pulled inside ``_start`` so connection errors are still retried. Once
+        deltas have flowed the stream cannot be replayed, so later failures
+        are mapped to §17 messages via :func:`to_parho_error`.
+        """
+        from google.genai import types
+
+        if not self.model:
+            raise ProviderNotConfiguredError()
+        config = types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            response_mime_type="application/json" if json_mode else None,
+            # No tools given to the model (prompt-injection defence, §13.6.5).
+        )
+
+        def _start() -> tuple[Iterator, str]:
+            stream = self.client.models.generate_content_stream(
+                model=self.model,
+                contents=prompt,
+                config=config,
+            )
+            for chunk in stream:
+                text = getattr(chunk, "text", None)
+                if text:
+                    return stream, text
+            raise EmptyAIResponseError()
+
+        stream, first = call_with_retry(_start, what="llm")
+        yield first
+        try:
+            for chunk in stream:
+                text = getattr(chunk, "text", None)
+                if text:
+                    yield text
+        except ParhoError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - mapped to a safe §17 message
+            raise to_parho_error(exc) from exc
 
 
 class GeminiEmbedder:
