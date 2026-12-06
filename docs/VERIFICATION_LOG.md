@@ -13,7 +13,7 @@ the design changes. Never guess limits, prices or model IDs.
 | V5 | Roman Urdu quality eval | ⏳ Manual test after M4 |
 | V6 | Streamlit Cloud limits | ⏳ Before M9 deploy |
 | V7 | Free Postgres limits | ⏳ Before M9 deploy (local run-through ✅ 3 Dec 2026; hosted free-tier limits need owner account) |
-| V8 | Streamlit theming capability | ⚠️ Partially verified |
+| V8 | Streamlit theming capability; persistent-login cookie component suitability | ⚠️ Theming partial · ✅ Cookie component verified (5 Dec 2026) |
 | V9 | pypdf extraction quality | ✅ Verified with fixtures |
 | V10 | Retrieval threshold tuning | ⚠️ Harness built + offline baseline run 4 Dec 2026; real-embedding numbers pending key |
 | V11 | Library versions to pin | ✅ Verified (PyPI, 22 Nov 2026) |
@@ -97,6 +97,40 @@ light/dark switching inside a session is limited (Streamlit theme follows the
 config/browser, `st.switch_theme` availability must be confirmed at M8).
 Plan per PRD fallback: CSS variables react to `prefers-color-scheme`, Settings
 toggle stored in `user_settings` and applied via CSS class where possible.
+
+### V8b — Persistent-login cookie component ✅ (5 Dec 2026, PRD §10.1 item 5)
+
+**Item:** "persistent login via a signed, HttpOnly-style cookie using a vetted
+Streamlit cookie component **[VERIFY library suitability]**".
+
+**Sources checked:**
+- `extra-streamlit-components` — GitHub Mohamed-512/Extra-Streamlit-Components,
+  PyPI release **0.1.81 uploaded 17 Aug 2025**, licence **MIT** (PyPI classifier
+  `License :: OSI Approved :: MIT License`; free-text `license` field is empty),
+  requires `streamlit>=1.40.1` (we pin 1.67.0). CookieManager is built on
+  `universal-cookie` with a `getAll`/`set`/`delete` API.
+- `streamlit-cookies` — PyPI **v0.0.1 (2022)**, no releases in 4 years → rejected
+  as not maintained.
+- Homemade signed cookie (itsdangerous/HMAC) → **rejected**: PRD §10.1 explicitly
+  says "Do not implement homemade crypto".
+
+**Finding / suitability verdict:** `extra-streamlit-components==0.1.81` is
+**suitable** and pinned in `requirements.txt`. Verified end-to-end in a real
+browser (`tests/e2e/test_persistent_login.py`, Playwright/Chromium, 5 Dec 2026):
+register → `parhoai_session` cookie set + `sessions` row → reload stays logged
+in → logout clears both → reload logged out → login persists again. 1 passed
+(96 s).
+
+**Known limits (documented, not blockers):**
+1. JavaScript-set cookies **cannot be HttpOnly** — the PRD's wording is
+   "HttpOnly-style": the cookie carries only an opaque 256-bit random token;
+   the database stores its SHA-256 hash, so the cookie value alone is useless
+   without the server row (no homemade crypto involved).
+2. Component iframes execute their JS only while mounted, so cookie writes must
+   not race an immediate `st.rerun()` — solved by deferring set/delete to the
+   next run (`app/ui/cookies.py`, decision D27).
+3. In AppTest (no browser) the component returns no value; the code degrades to
+   session-only login, which is exactly the pre-M10 behaviour.
 
 ## V1 — Hackathon rules ⏳ (owner)
 

@@ -1,6 +1,6 @@
 # Development Progress — ParhoAI
 
-**Last updated:** 4 Dec 2026 · **Current phase:** Phase 9 (M9 hardening) — 186 tests green, coverage 77%, ruff + format + mypy clean, §18.5 manual QA (offline subset) passed, V10 eval harness built, 9 screenshots captured
+**Last updated:** 5 Dec 2026 · **Current phase:** Phase 10 (M10 stretch — done) — 233 tests green, coverage 78%, ruff + format + mypy clean, real-browser persistent-login E2E passed; remaining work is owner-gated (live AI key, deploy, screenshots)
 
 ## 1. Milestones
 
@@ -18,11 +18,11 @@ Numbering follows PRD §22 exactly.
 | M7 | Explanation mode + Study Mode | ✅ Built | `services/study_service.py`, `services/explain_service.py`, `pages/6_Study_Mode.py`, `tests/unit/test_mastery.py` |
 | M8 | Dashboard, Settings, UI polish | ✅ Done | 24 AppTest cases (`tests/ui/test_pages.py`) cover the auth gate, all 7 pages, sidebar and validation paths; manual browser sweep passed 29 Nov; **9 screenshots captured 4 Dec 2026** (offline set; 4 AI-content shots pending key) |
 | M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + `ruff format --check` + mypy + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **77 %** ✅; live-test suite `tests/live/` ✅ (6 gated tests incl. §18.4.4 prompt-injection); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4); Postgres run-through ✅ (3 Dec 2026, PostgreSQL 17.12, 46/46 checks — see §4); V10 retrieval-eval harness ✅ (`scripts/eval_retrieval.py`, offline baseline recall@5 = 1.00, see §4); `ruff format` repo-wide + `mypy` (basic) clean — 0 errors/63 files ✅ (4 Dec 2026); §12.3 layering audit — pages/ui no longer import `app.db` ✅ (4 Dec 2026); `tests/security/` folder (§19) ✅; 9 screenshots captured ✅ (4 Dec 2026)**. **Still to do:** live AI rows of §18.5 + real-embedding V10 run + 4 AI-content screenshots (needs key), deploy, demo video** |
-| M10 | [Stretch] BM25/MMR/persistent login/streaming | ⬜ Not started | Only if time remains (PRD §22) |
+| M10 | [Stretch] BM25/MMR/persistent login/streaming | ✅ Built (5 Dec 2026) | Part 1 `app/ai/rag/ranking.py` (MMR + BM25 RRF fusion) + `tests/unit/test_ranking.py` (15) · Part 2 `StreamingLLMProvider` + `chat_service.ask_stream()` + `st.write_stream` + `tests/integration/test_chat_streaming.py` (13) · Part 3 persistent login (`sessions` table, `session_service`, `app/ui/cookies.py`, migration `0002_sessions`) + `tests/unit/test_session_service.py` (12) + 5 UI tests + **real-browser E2E** `tests/e2e/test_persistent_login.py` (RUN_E2E=1, Playwright) |
 
 ## 2. Decisions
 
-See [DECISIONS.md](DECISIONS.md) for the full log (D1–D20). Summary:
+See [DECISIONS.md](DECISIONS.md) for the full log (D1–D28). Summary:
 
 - D1: Project root = `E:\AI Study Assistant` (no nesting).
 - D2: Python 3.13.7 (satisfies PRD's 3.11+).
@@ -50,6 +50,20 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D20). Summary:
   built-in capture).
 - D20: `mypy` (basic) in CI, errors fixed for real — found and fixed a `None < 0` TypeError
   in `quiz_service.submit`.
+- D21: BM25 hybrid = `rank_bm25==0.2.2` + RRF (k=60), lazy import with cosine fallback.
+- D22: retrieval defaults — MMR on (λ=0.7), hybrid **off** (offline recall@5 = 1.00 with and
+  without it; flip after the real-mode eval), candidate pool 30.
+- D23: min-score gate runs **before** fusion/MMR (FR-CHAT-4 preserved); fusion reorders only.
+- D24: streaming via a separate `StreamingLLMProvider` protocol; eager prep in `ask_stream()`,
+  persistence only after a complete citation-valid answer (FR-CHAT-8).
+- D25: cookie component = `extra-streamlit-components==0.1.81` (maintained, verified in a real
+  browser — VERIFICATION_LOG V8b); fallback = session-only login.
+- D26: UI tests assert post-rerun state (AppTest `st.chat_input` is one-shot; `st.write_stream`
+  propagates exceptions).
+- D27: one `CookieManager` per run + **deferred** cookie set/delete (a component iframe cannot
+  race an immediate `st.rerun()` — it unmounts before its JS runs).
+- D28: `sessions` table with opaque `secrets.token_urlsafe(32)` token, SHA-256 hash at rest,
+  7-day `session_ttl_days`; migration `0002_sessions` idempotent via `create_all`.
 
 ## 3. Bug fixes
 
@@ -147,6 +161,36 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D20). Summary:
     services only. Verified: `grep 'from app.db' app/pages app/ui` → no matches; services
     import no Streamlit; AI SDKs only in `ai/providers/*`; `core/` imports nothing above it.
 
+### M10 stretch build (5 Dec 2026) — found by running the real browser E2E
+
+17. **Form values vanished on submit (E2E)**: Playwright filled the register form and the
+    submit arrived with blank fields → §17 "Email is required." Root cause: the cookie
+    component's value delivery triggers a startup rerun while the fill is in flight, and
+    Streamlit re-renders widgets from the then-empty state. Fix: `_settle()` waits for that
+    rerun and `_submit_form()` verifies the values stuck (retry ×3) before clicking.
+18. **Cookie never appeared after login (E2E)**: `manager.set(...)` followed by the login
+    page's immediate `st.rerun()` unmounts the component iframe before its JS executes —
+    observed zero `parhoai_session` in Playwright with the server log showing
+    "persistent session created". Fix: deferred writes — login/logout *queue* the
+    set/delete in `session_state`, `cookies.apply_pending()` (first line of `main()`) runs
+    it on the next, race-free run (decision D27).
+19. **`StreamlitDuplicateElementKey`**: two `CookieManager(key=...)` constructions in one
+    script run crash the page. Fix: module-level manager reset by `cookies.begin_run()`
+    first in `main()` (the entry script re-executes on every rerun). `ScriptRunContext`
+    identity was rejected as a per-run token — verified in Streamlit's source that it is
+    created once per script thread, not per run.
+20. **Post-logout "session expired" notice**: after logout the cookie component's cached
+    read can still report the deleted token on the next run, which would show the PRD §16
+    notice right after a deliberate logout. Fix: `cookies.cleared_this_run()` suppresses it
+    and `REJECTED_COOKIE_KEY` shows it at most once per dead token.
+21. **mypy `rowcount`**: `sessions.delete_expired` used `int(result.rowcount or 0)` on a
+    `Result` — same fix as `chat.clear_messages`: `cast("CursorResult[Any]", …)` (D20
+    pattern, no suppression).
+22. **Naive vs aware timestamps in SQLite**: `expires_at > now` compares naive-UTC stored
+    values against `datetime.now(UTC)`; kept the SQL-side comparison (same as
+    `users.count_recent_failures`) so SQLite and Postgres behave identically — asserted by
+    the unit tests.
+
 ### Verification without the venv (system Python)
 - `python -m compileall app tests scripts migrations` → exit 0.
 - `ruff check app tests scripts migrations` → All checks passed.
@@ -206,6 +250,20 @@ not an assertion); it passed in isolation, in the UI-only run, and in the next f
 (186/186). Full pytest output is now captured to a log file so a recurrence can be
 diagnosed immediately.
 
+**M10 stretch run (5 Dec 2026 — all three parts: retrieval, streaming, persistent login):**
+
+| Command | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` | **233 passed, 1 skipped (E2E), 6 deselected (live)**, total coverage **78.17 %** (CI gate 70 %, exit 0) |
+| `RUN_E2E=1 .\.venv\Scripts\python.exe -m pytest tests/e2e -q` | **1 passed in 96.45 s** — real Chromium: register → cookie + `sessions` row → reload stays logged in → logout clears both → reload logged out → login persists again |
+| `.\.venv\Scripts\python.exe -m pytest tests/unit/test_session_service.py -q` | **12 passed** (token entropy, hash-only storage, tamper/expiry/revocation, cascade) |
+| `.\.venv\Scripts\python.exe -m pytest tests/ui/test_pages.py -q -k "persistent or cookie or logout or restore or register_form or login_form"` | **8 passed** (session rows, cookie restore, §16 expired notice, logout revocation) |
+| `.\.venv\Scripts\python.exe -m mypy app --ignore-missing-imports` | **Success: no issues found in 67 source files** |
+| `.\.venv\Scripts\python.exe -m ruff check app tests scripts` + `ruff format` | **All checks passed** (2 files reformatted) |
+| `.\.venv\Scripts\python.exe -m pip_audit -r requirements.txt` | **No known vulnerabilities found** (incl. `extra-streamlit-components`) |
+| `.\.venv\Scripts\python.exe -m alembic upgrade head` | `0001_initial → 0002_sessions` applied to `./parhoai.db`; `sessions` table + `alembic_version=0002_sessions` verified via PRAGMA |
+| `.\.venv\Scripts\python.exe scripts/eval_retrieval.py --mode offline` (+ `--hybrid`) | recall@5 **1.00 both ways** — basis for keeping `RETRIEVAL_HYBRID=false` by default (D22) |
+
 Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
 
 - `core/` 87–100 %, `db/` 88–100 %, `pdf/` 84–100 %, `services/`: summary 95 %, auth 96 %,
@@ -216,13 +274,17 @@ Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
   covered by integration tests with fake providers instead of UI clicks.
 
 Test inventory: config, db, security, auth, pdf (extract/validate/clean — incl. the exact-10 MB
-boundary), chunker, citations, retriever, quiz validation, mastery, rate limiting + integration
-RAG flow, quiz flow, summary/topics flow, **§17 fault-injection suite (15 tests,
-`tests/integration/test_error_paths.py`)**, **25 AppTest UI cases** (auth gate,
+boundary), chunker, citations, retriever, ranking (MMR/BM25/RRF), session service, quiz
+validation, mastery, rate limiting + integration
+RAG flow, quiz flow, summary/topics flow, **streamed-chat suite (13 tests,
+`tests/integration/test_chat_streaming.py`)**, **§17 fault-injection suite (15 tests,
+`tests/integration/test_error_paths.py`)**, **32 AppTest UI cases** (auth gate,
 register/login/validation, all 7 pages ± ready document, sidebar, settings save, failed-chat-ask
-bubble), **account-cascade test** (delete account removes documents/chats/messages),
-**4 gated live AI tests** (`tests/live/`).
-Fakes: `FakeLLM`, `FakeEmbedder` in `tests/conftest.py`; in-memory SQLite per test.
+bubble, streamed bubble, persistent login), **real-browser E2E (1 test,
+`tests/e2e/test_persistent_login.py`, `RUN_E2E=1`)**, **account-cascade test** (delete account
+removes documents/chats/messages), **6 gated live AI tests** (`tests/live/`).
+Fakes: `FakeLLM`, `FakeEmbedder`, `FakeStreamingLLM` in `tests/conftest.py`; in-memory SQLite per
+test.
 
 ### First-run failures (all fixed)
 
@@ -337,23 +399,30 @@ nothing was left running or on disk.
    ✅ Done 2 Dec 2026 — coverage 76.30 %, `pip-audit` clean, gitleaks job in CI.
 6. ~~§16/§17 error-path audit + §18.5 manual QA (offline subset).~~ ✅ 3 Dec 2026 — see §4
    (bugs #13/#14 found and fixed; 15-test fault-injection suite added).
-7. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
+7. ~~M10 stretch: BM25/MMR retrieval, streamed answers, persistent login.~~ ✅ 5 Dec 2026 —
+   3 commits (`ccca099`, `3cc1074`, `a27205f`); suite 233 passed / 78.17 %; real-browser
+   E2E green; bugs #17–#22 in §4.
+8. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
    test, AC-CHAT live test and the Roman-Urdu eval (PRD §12) → update `VERIFICATION_LOG.md`
    (V5, V10); then finish the live rows of §18.5.
-8. Remaining M9 items: deploy + demo assets (needs hosting account), 4 AI-content
+9. Remaining M9 items: deploy + demo assets (needs hosting account), 4 AI-content
    screenshots (cited answer, Roman Urdu, summary, quiz result — need the key; the
    offline set of 9 was captured 4 Dec 2026), hosted Postgres (owner account,
    PRD §20.3 — local run-through already ✅).
-9. Final review: V1 hackathon rules + V12 licence choice (owner); README completed
-   4 Dec 2026 (§21 sections incl. architecture diagram, "How the AI works", env vars,
-   roadmap, AI disclosure — owner still writes personal contribution + review text).
+10. Final review: V1 hackathon rules + V12 licence choice (owner); README completed
+    4 Dec 2026 (§21 sections incl. architecture diagram, "How the AI works", env vars,
+    roadmap, AI disclosure — owner still writes personal contribution + review text).
+    M10 additions (stretch features, E2E, test counts) folded into the README 5 Dec 2026.
 
 ## 7. PRD compliance review
 
 - ✅ Layering respected: pages → services → (ai + db); only providers import SDKs.
 - ✅ No hard-coded model IDs or API keys.
-- ✅ Full test pass: **186 passed / 6 gated-live deselected**, ruff + `ruff format` + mypy
-  clean, coverage **77 %** ≥ 70 % CI gate.
+- ✅ Full test pass: **233 passed / 1 E2E skip / 6 gated-live deselected**, ruff +
+  `ruff format` + mypy clean, coverage **78 %** ≥ 70 % CI gate (5 Dec 2026).
+- ✅ M10 stretch complete (5 Dec 2026): BM25/MMR reranking (§13.4), streamed answers
+  (FR-CHAT-9), persistent login via vetted cookie component + `sessions` table
+  (§10.1 item 5, library suitability recorded in VERIFICATION_LOG V8b).
 - ✅ CI per PRD §18.6 (`.github/workflows/ci.yml`): ruff, `ruff format --check`, mypy,
   `pytest -m "not live"` with `--cov-fail-under=70`, `pip-audit`, gitleaks secret scan.
 - ✅ §17 error matrix: every row either implemented with the verbatim message or fault-injection

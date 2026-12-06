@@ -36,6 +36,17 @@ university students, and anyone studying from notes they did not write themselve
   suggestions, recommended actions, recent activity, streak.
 - **Settings** — profile, appearance, change password, delete account (with confirmation).
 
+**Stretch features (M10, PRD §22 — beyond the MVP):**
+
+- **Streaming answers** — chat replies stream token-by-token into the bubble
+  (FR-CHAT-9); only a complete, citation-valid answer is ever persisted.
+- **Persistent login** — stay signed in for 7 days via an opaque cookie backed by a
+  server-side `sessions` row (only the token's SHA-256 hash is stored); logout revokes
+  the row and clears the cookie, and any failure falls back to session-only login.
+- **MMR + BM25 hybrid retrieval** — reranking for answer diversity (λ 0.7); the
+  BM25/RRF keyword fusion is available behind `RETRIEVAL_HYBRID` and stays off until a
+  real-mode eval shows it earns its cost.
+
 ## Architecture
 
 ```
@@ -102,14 +113,16 @@ Question (chat)
   → follow-ups rewritten to a standalone query (skipped for the first message)
   → question embedded → cosine similarity over the document's chunk vectors
       (NumPy brute force — ≤ ~600 chunks per doc, milliseconds, no vector DB)
-  → top-5 chunks with scores
+  → cosine candidate pool (30) → top-5 by score
   → IF best score < MIN_SIMILARITY (default 0.35):
         reply with the honest "not in this document" template — the LLM is
         never even called (FR-CHAT-4, prevents hallucination)
-  → ELSE: grounded prompt = system rules + <context> passages + question + style
-  → answer comes back with [p.N] citation markers
-  → citations validated ⊆ retrieved pages (citations.py) before display
-  → user + assistant messages + sources persisted
+  → ELSE: rerank = optional BM25 RRF fusion (RETRIEVAL_HYBRID, off by default)
+        + MMR diversity (λ 0.7) — order only, the gate already ran
+  → grounded prompt = system rules + <context> passages + question + style
+  → answer streams token-by-token with [p.N] citation markers (FR-CHAT-9)
+  → citations validated ⊆ retrieved pages (citations.py) — only a complete
+    valid answer is persisted (FR-CHAT-8)
 ```
 
 - **Prompt strategy** (`app/ai/prompts/`): the system prompt forbids outside knowledge,
@@ -175,7 +188,8 @@ template in [`.env.example`](.env.example), PRD §20.1):
 | `MAX_PAGES` | `150` | Page-count cap per PDF |
 | `MAX_DOCS_PER_USER` | `5` | Concurrent documents per account |
 | `AI_REQUESTS_PER_10_MIN` / `AI_REQUESTS_PER_DAY` | `20` / `100` | Per-user AI rate limits (§13.10) |
-| `SECRET_KEY` | – | Only if cookie-based persistent login is added (stretch) |
+| `SESSION_TTL_DAYS` | `7` | Persistent-login cookie + `sessions` row lifetime (M10 stretch, 1–90 days) |
+| `SECRET_KEY` | – | **Not used** — persistent login stores an opaque server-verified token (its SHA-256 hash in the DB), so no signing key is needed |
 
 Model IDs are configuration, not code — they live only in `.env`/secrets so a model can
 be retired or swapped without touching the codebase (PRD rule 7). Invalid values (limits,
@@ -212,25 +226,35 @@ API key in your environment."
 
 ## Testing status
 
-**All tests passing: `186 passed, 4 skipped (live)` (4 Dec 2026) · `ruff` clean ·
-`ruff format --check` clean · `mypy` clean · 77% coverage.**
+**All tests passing: `233 passed, 1 skipped (E2E), 6 deselected (live)` (5 Dec 2026) ·
+`ruff` clean · `ruff format --check` clean · `mypy` clean · 78% coverage.**
 
-- **Unit tests** (10 files): config validation, DB models, auth service (incl. account
+- **Unit tests** (12 files): config validation, DB models, auth service (incl. account
   cascade), PDF extraction/cleaning (incl. the exact-10 MB boundary), chunker, citations,
-  retriever, quiz validation, mastery math, and the retrieval-eval harness
+  retriever, quiz validation, mastery math, retrieval ranking (MMR + BM25 fusion),
+  persistent-login sessions, and the retrieval-eval harness
   (`test_eval_retrieval.py`, 12 cases for `scripts/eval_retrieval.py`).
 - **Security tests** (`tests/security/`, 16 cases, PRD §19): password hashing, `user_id`
   isolation, upload magic-bytes/XSS filename fuzzing, secret-leak checks (SEC-1/SEC-2).
-- **Integration tests** (4 files): full upload → chunk → embed → retrieve → cite flow, quiz
+- **Integration tests** (5 files): full upload → chunk → embed → retrieve → cite flow, quiz
   generation → validation → scoring (incl. malformed-answer regression), summaries/topics
-  (cache, force-regenerate, map-reduce), and
+  (cache, force-regenerate, map-reduce),
+  streamed answers (`test_chat_streaming.py`, 13 cases for FR-CHAT-9), and
   the PRD §17 fault-injection suite (`test_error_paths.py`, 15 cases asserting every verbatim
   error message) — all running the real services against an in-memory database with fake
   providers.
-- **UI tests** (`tests/ui/`, Streamlit AppTest, 25 cases): the auth gate, register/login and
+- **UI tests** (`tests/ui/`, Streamlit AppTest, 32 cases): the auth gate, register/login and
   their validation errors, all 7 pages with and without an active document, the sidebar
-  document selector, saving preferences, and the failed-ask error bubble — running the real
-  `app/main.py`.
+  document selector, saving preferences, the failed-ask error bubble, streamed chat bubbles,
+  and persistent login (session rows, cookie restore, expired-session notice, logout
+  revocation) — running the real `app/main.py`.
+- **Browser E2E** (`tests/e2e/`, Playwright + Chromium): boots a real Streamlit server on a
+  throwaway database and verifies persistent login end to end (register → cookie + session
+  row → reload stays logged in → logout clears both → login persists). Skipped unless
+  `RUN_E2E=1`:
+  ```powershell
+  $env:RUN_E2E="1"; .\.venv\Scripts\python.exe -m pytest tests/e2e -q
+  ```
 - **Live AI tests** (`tests/live/`, 6 cases): grounded citations ⊆ document pages, the
   not-found gate with real embeddings, Roman Urdu with no Urdu-script characters, quiz
   JSON validity ≥ 90 % over 10 generations, and 2 prompt-injection cases (PRD §18.4.4).
@@ -242,7 +266,7 @@ API key in your environment."
 - **Run:**
   ```powershell
   .\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70
-                                                       # 186 passed, 4 skipped (live), 77%
+                                                       # 233 passed, 1 skipped, 6 deselected, 78%
   .\.venv\Scripts\python.exe -m ruff check app tests scripts migrations   # All checks passed
   .\.venv\Scripts\python.exe -m ruff format --check app tests scripts migrations
   .\.venv\Scripts\python.exe -m mypy app --ignore-missing-imports         # Success: no issues

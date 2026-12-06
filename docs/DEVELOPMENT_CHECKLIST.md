@@ -33,7 +33,12 @@ Numbering follows PRD §22.
   - [x] Retrieval eval harness (V10, PRD §18.2) — `scripts/eval_retrieval.py`: 20 Q/A recall@5 + out-of-doc gate sweep over `CHUNK_SIZE`×`MIN_SIMILARITY`; offline baseline **recall@5 = 1.00**, best offline config 1000/0.45; 12 tests in `tests/unit/test_eval_retrieval.py` — *real-embedding run pending key*
   - [x] README complete per PRD §21 — tagline, demo/screenshots placeholders, features, architecture diagram, tech stack, "How the AI works" (RAG pipeline), setup, env-var table, tests, limitations, roadmap, AI-assisted-development disclosure; *personal-contribution + owner-review text left for the owner*
   - [ ] Public deploy + demo assets — *needs hosting account*
-- [ ] M10 — [Stretch] BM25/MMR/persistent login/streaming (only if time remains)
+- [x] M10 — [Stretch] BM25/MMR/persistent login/streaming (5 Dec 2026)
+  - [x] Full suite green after M10: **233 passed, 1 skipped (E2E), 6 deselected (live)**, coverage **78.17 %**, ruff + format + mypy (67 files) + pip-audit clean
+  - [x] MMR re-ranking + BM25 hybrid fusion (PRD §13.4): `app/ai/rag/ranking.py`, λ=0.7 / hybrid off by default / pool 30; `eval_retrieval.py --hybrid`; 15 unit tests
+  - [x] Streamed chat answers (FR-CHAT-9): `StreamingLLMProvider`, Gemini/Groq `stream()`, `chat_service.ask_stream()`, `st.write_stream` in `3_Chat.py`; persistence only on complete citation-valid answers (FR-CHAT-8); 13 integration + 2 UI tests
+  - [x] Persistent login (PRD §10.1 item 5): `sessions` table + migration `0002_sessions`, `session_service` (opaque token, SHA-256 at rest, 7-day TTL), cookie transport `app/ui/cookies.py` (`extra-streamlit-components==0.1.81`, suitability recorded in VERIFICATION_LOG V8b), §16 "session expired" notice; 12 unit + 5 UI tests
+  - [x] Real-browser E2E (`tests/e2e/test_persistent_login.py`, Playwright, `RUN_E2E=1`): register → cookie + row → reload stays logged in → logout clears both → reload logged out → login persists — 1 passed (96 s)
 
 ## Core features
 
