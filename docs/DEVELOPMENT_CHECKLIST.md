@@ -1,6 +1,6 @@
 # Development Checklist — ParhoAI
 
-> Generated from PRD §20. Updated as work progresses (22 Nov 2026; last touch 3 Dec 2026).
+> Generated from PRD §20. Updated as work progresses (22 Nov 2026; last touch 7 Dec 2026).
 
 ## Milestones
 
@@ -39,6 +39,12 @@ Numbering follows PRD §22.
   - [x] Streamed chat answers (FR-CHAT-9): `StreamingLLMProvider`, Gemini/Groq `stream()`, `chat_service.ask_stream()`, `st.write_stream` in `3_Chat.py`; persistence only on complete citation-valid answers (FR-CHAT-8); 13 integration + 2 UI tests
   - [x] Persistent login (PRD §10.1 item 5): `sessions` table + migration `0002_sessions`, `session_service` (opaque token, SHA-256 at rest, 7-day TTL), cookie transport `app/ui/cookies.py` (`extra-streamlit-components==0.1.81`, suitability recorded in VERIFICATION_LOG V8b), §16 "session expired" notice; 12 unit + 5 UI tests
   - [x] Real-browser E2E (`tests/e2e/test_persistent_login.py`, Playwright, `RUN_E2E=1`): register → cookie + row → reload stays logged in → logout clears both → reload logged out → login persists — 1 passed (96 s)
+- [x] Final PRD compliance-gap audit (7 Dec 2026)
+  - [x] NFR-4 AI-processing disclosure in-product (landing + upload captions, README) + 2 tests
+  - [x] §11.4 mobile card list for Quizzes history (CSS media query ≤639 px, HTML-escaped) + test
+  - [x] NFR-7 module sizes: every `app/` module ≤ ~300 lines (largest 298) — `chat_session`, `chat_generation`, `quiz_validation`, `quiz_attempts`, `models_base`, `models_content` split out; public APIs re-exported via `__all__`, monkeypatch seams untouched, **zero test changes**
+  - [x] Responsive E2E (`tests/e2e/test_responsive.py`): 360/768/1440 px × 7 pages, no horizontal overflow; both E2E files share one session-scoped server with polled markers
+  - [x] Full suite after audit: **236 passed, 2 skipped (E2E), 6 deselected (live)**, coverage **78.63 %**, ruff + format + mypy (73 files) clean; E2E **2 passed (251 s)**
 
 ## Core features
 
@@ -70,9 +76,9 @@ Numbering follows PRD §22.
 - [x] Integration tests for main workflows (RAG flow, quiz flow, summary/topics flow, §17 error paths)
 - [x] Test database isolated from development DB (in-memory SQLite per test)
 - [x] Streamlit AppTest UI tests (auth gate, register/login validation, all 7 pages ± ready document, sidebar, settings save, failed-ask error bubble) — `tests/ui/test_pages.py`
-- [x] Automated test run — **`pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` → 173 passed, 4 deselected, coverage 76.30 %** (3 Dec 2026)
+- [x] Automated test run — **`pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` → 236 passed, 2 skipped (E2E), 6 deselected, coverage 78.63 %** (7 Dec 2026)
 - [x] `ruff check app tests scripts migrations` clean — **All checks passed**
-- [x] Coverage measured and above CI gate — **76.30 %** (gate 70 %)
+- [x] Coverage measured and above CI gate — **78.63 %** (gate 70 %)
 - [x] Live AI tests written and gated (`tests/live/`, `RUN_LIVE=1`, `-m "not live"` in CI)
 - [x] `pip-audit` — no known vulnerabilities
 - [x] Browser smoke test (register → login → nav → upload → all 7 pages → settings → logout)
@@ -99,7 +105,7 @@ Numbering follows PRD §22.
 - [x] Database migration strategy (Alembic `0001_initial` + `scripts/init_db.py`)
 - [x] `.gitignore` excludes `.env`, `.venv`, `uploads`, `*.db`, `__pycache__`
 - [x] CI workflow (`.github/workflows/ci.yml`, PRD §18.6)
-- [x] Git repo committed in milestone layers (7 thematic commits `e59da6a..e8624f4` on `main` + M9 hardening commit)
+- [x] Git repo committed in milestone layers (23 thematic commits `e59da6a..HEAD` on `main`: M0–M10, M9 hardening, + 3 PRD-audit commits 7 Dec 2026)
 - [ ] Final deployment verification (needs API key + hosting account)
 
 ## Security

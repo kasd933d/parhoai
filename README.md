@@ -215,6 +215,10 @@ API key in your environment."
 
 ## Security considerations
 
+- **Privacy (NFR-4):** your document text is sent to the configured AI provider (Gemini or
+  Groq) for processing — this is disclosed in the app itself (landing page, upload screen and
+  Settings) as well as here. Only extracted text and chunk embeddings are stored; the original
+  PDF bytes are discarded after indexing (FR-DOC-9), so no document is kept beyond its text.
 - Passwords hashed with bcrypt (cost factor 12); no plaintext credentials stored.
 - Every SQL query filters by `user_id` (enforced in repositories).
 - API keys only via environment variables; nothing secret is committed.
@@ -226,8 +230,8 @@ API key in your environment."
 
 ## Testing status
 
-**All tests passing: `233 passed, 1 skipped (E2E), 6 deselected (live)` (5 Dec 2026) ·
-`ruff` clean · `ruff format --check` clean · `mypy` clean · 78% coverage.**
+**All tests passing: `236 passed, 2 skipped (E2E), 6 deselected (live)` (7 Dec 2026) ·
+`ruff` clean · `ruff format --check` clean · `mypy` clean · 78.63% coverage.**
 
 - **Unit tests** (12 files): config validation, DB models, auth service (incl. account
   cascade), PDF extraction/cleaning (incl. the exact-10 MB boundary), chunker, citations,
@@ -243,14 +247,16 @@ API key in your environment."
   the PRD §17 fault-injection suite (`test_error_paths.py`, 15 cases asserting every verbatim
   error message) — all running the real services against an in-memory database with fake
   providers.
-- **UI tests** (`tests/ui/`, Streamlit AppTest, 32 cases): the auth gate, register/login and
+- **UI tests** (`tests/ui/`, Streamlit AppTest, 35 cases): the auth gate, register/login and
   their validation errors, all 7 pages with and without an active document, the sidebar
   document selector, saving preferences, the failed-ask error bubble, streamed chat bubbles,
   and persistent login (session rows, cookie restore, expired-session notice, logout
   revocation) — running the real `app/main.py`.
 - **Browser E2E** (`tests/e2e/`, Playwright + Chromium): boots a real Streamlit server on a
   throwaway database and verifies persistent login end to end (register → cookie + session
-  row → reload stays logged in → logout clears both → login persists). Skipped unless
+  row → reload stays logged in → logout clears both → login persists) plus PRD §11.4
+  responsive rendering — every page at 360/768/1440 px with no horizontal overflow — both
+  tests sharing one server session. Skipped unless
   `RUN_E2E=1`:
   ```powershell
   $env:RUN_E2E="1"; .\.venv\Scripts\python.exe -m pytest tests/e2e -q
@@ -266,7 +272,7 @@ API key in your environment."
 - **Run:**
   ```powershell
   .\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70
-                                                       # 233 passed, 1 skipped, 6 deselected, 78%
+                                                       # 236 passed, 2 skipped, 6 deselected, 78.63%
   .\.venv\Scripts\python.exe -m ruff check app tests scripts migrations   # All checks passed
   .\.venv\Scripts\python.exe -m ruff format --check app tests scripts migrations
   .\.venv\Scripts\python.exe -m mypy app --ignore-missing-imports         # Success: no issues

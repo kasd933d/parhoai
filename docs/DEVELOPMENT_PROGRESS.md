@@ -1,6 +1,6 @@
 # Development Progress — ParhoAI
 
-**Last updated:** 5 Dec 2026 · **Current phase:** Phase 10 (M10 stretch — done) — 233 tests green, coverage 78%, ruff + format + mypy clean, real-browser persistent-login E2E passed; remaining work is owner-gated (live AI key, deploy, screenshots)
+**Last updated:** 7 Dec 2026 · **Current phase:** Phase 10 (M10 done + final PRD compliance audit done) — 236 tests green, coverage 78.63%, ruff + format + mypy (73 files) clean, both browser E2E tests green; remaining work is owner-gated (live AI key, deploy, screenshots)
 
 ## 1. Milestones
 
@@ -22,7 +22,7 @@ Numbering follows PRD §22 exactly.
 
 ## 2. Decisions
 
-See [DECISIONS.md](DECISIONS.md) for the full log (D1–D28). Summary:
+See [DECISIONS.md](DECISIONS.md) for the full log (D1–D30). Summary:
 
 - D1: Project root = `E:\AI Study Assistant` (no nesting).
 - D2: Python 3.13.7 (satisfies PRD's 3.11+).
@@ -64,6 +64,12 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D28). Summary:
   race an immediate `st.rerun()` — it unmounts before its JS runs).
 - D28: `sessions` table with opaque `secrets.token_urlsafe(32)` token, SHA-256 hash at rest,
   7-day `session_ttl_days`; migration `0002_sessions` idempotent via `create_all`.
+- D29: NFR-7 module splits (7 Dec 2026) — `chat_service`/`quiz_service`/`db/models` broken into
+  `chat_session` + `chat_generation`, `quiz_validation` + `quiz_attempts`, `models_base` +
+  `models_content`; public names re-exported via `__all__`, monkeypatch seams untouched.
+- D30: audit fixes (7 Dec 2026) — NFR-4 disclosure copy + tests, §11.4 mobile card list
+  (CSS media query), E2E shared session-scoped server with polled markers + responsive
+  viewport test matrix.
 
 ## 3. Bug fixes
 
@@ -197,6 +203,30 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D28). Summary:
 - Real chunker code executed with stubbed settings → all 9 PRD chunker assertions pass.
 - Citation regex executed standalone → all 5 cases pass.
 
+### Final PRD compliance-gap audit (7 Dec 2026) — found by re-reading PRD §10/§11/NFRs vs code
+
+23. **NFR-4 disclosure missing in-product**: the README now disclosed AI processing, but the
+    PRD wants users told where AI is used. Fix: disclosure caption on the landing page and the
+    upload screen + `test_landing_discloses_ai_processing` / `test_upload_screen_discloses_ai_processing`.
+24. **§11.4 tables on mobile**: Quizzes history rendered a `st.dataframe` table, which §11.4
+    says to replace with a card list on mobile. Fix: `.ph-mobile-cards` HTML list (escaped,
+    SEC-8) shown ≤639 px via CSS media query that hides the table + `test_quiz_history_renders_mobile_card_list`.
+25. **NFR-7 module sizes exceeded ~300 lines**: `chat_service` 467, `quiz_service` 457,
+    `db/models` 346. Fix (D29): split into `chat_session`/`chat_generation`,
+    `quiz_validation`/`quiz_attempts`, `models_base`/`models_content` — public names
+    re-exported so every `chat_service.*`/`quiz_service.*` caller and the only direct
+    from-import (`test_quiz_validation`) keep working, and the `get_llm`/`get_embedder`/
+    `retrieve` monkeypatch seams stayed in the original modules (zero test changes).
+    Largest app module afterwards: 298 lines.
+26. **E2E marker assertions raced the first paint**: Streamlit renders over WebSocket, so a
+    fresh-page assertion could run before the marker existed. Fix: `_assert_marker` polls up
+    to 20 s; both E2E files now share one session-scoped server (`tests/e2e/conftest.py` +
+    `helpers.py`).
+27. **PowerShell file rewrite corrupted UTF-8**: `Get-Content -Raw` + `-replace` +
+    `Set-Content` wrote a BOM and turned `→` into mojibake in `test_persistent_login.py`.
+    Fix: restored with `git checkout --`, redone with the edit tool only — **never rewrite
+    source files through PowerShell text cmdlets** (lesson recorded for all later edits).
+
 ## 4. Test summary
 
 **Commands actually run (2 Dec 2026, Python 3.13.7, `.venv`):**
@@ -263,6 +293,17 @@ diagnosed immediately.
 | `.\.venv\Scripts\python.exe -m pip_audit -r requirements.txt` | **No known vulnerabilities found** (incl. `extra-streamlit-components`) |
 | `.\.venv\Scripts\python.exe -m alembic upgrade head` | `0001_initial → 0002_sessions` applied to `./parhoai.db`; `sessions` table + `alembic_version=0002_sessions` verified via PRAGMA |
 | `.\.venv\Scripts\python.exe scripts/eval_retrieval.py --mode offline` (+ `--hybrid`) | recall@5 **1.00 both ways** — basis for keeping `RETRIEVAL_HYBRID=false` by default (D22) |
+
+**Final PRD compliance audit run (7 Dec 2026 — after NFR-4/§11.4 fixes and NFR-7 splits):**
+
+| Command | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` | **236 passed, 2 skipped (E2E), 6 deselected (live)**, total coverage **78.63 %** (CI gate 70 %, exit 0) |
+| `RUN_E2E=1 .\.venv\Scripts\python.exe -m pytest tests/e2e -q` | **2 passed in 250.92 s** — persistent login + §11.4 responsive matrix (360/768/1440 px × 7 pages), one shared server |
+| `.\.venv\Scripts\python.exe -m mypy app --ignore-missing-imports` | **Success: no issues found in 73 source files** (67 pre-split + 6 new modules) |
+| `.\.venv\Scripts\python.exe -m ruff check app tests scripts` + `ruff format` | **All checks passed** (112 files formatted, 0 remaining) |
+| module line-count sweep (`ReadAllLines` over `app/**.py`) | every module ≤ ~300 lines (NFR-7): largest = `document_service.py` **298**, then `5_Quizzes.py` 296, `summary_service.py` 276, `chat_service.py` 276 |
+| import smoke (`chat_service.__all__`, `quiz_service.__all__`, `Base.metadata`) | re-exports intact; **16 tables** registered; `from app.services.quiz_service import QuestionIn, shuffle_question, validate_quiz_json` works |
 
 Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
 
@@ -402,24 +443,31 @@ nothing was left running or on disk.
 7. ~~M10 stretch: BM25/MMR retrieval, streamed answers, persistent login.~~ ✅ 5 Dec 2026 —
    3 commits (`ccca099`, `3cc1074`, `a27205f`); suite 233 passed / 78.17 %; real-browser
    E2E green; bugs #17–#22 in §4.
-8. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
+8. ~~Final PRD compliance-gap audit (NFR-4 disclosure, §11.4 responsive cards, NFR-7
+   module sizes).~~ ✅ 7 Dec 2026 — bugs #23–#27 in §3, D29/D30; suite 236 passed /
+   78.63 %, both E2E green, every app module ≤ ~300 lines.
+9. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
    test, AC-CHAT live test and the Roman-Urdu eval (PRD §12) → update `VERIFICATION_LOG.md`
    (V5, V10); then finish the live rows of §18.5.
-9. Remaining M9 items: deploy + demo assets (needs hosting account), 4 AI-content
-   screenshots (cited answer, Roman Urdu, summary, quiz result — need the key; the
-   offline set of 9 was captured 4 Dec 2026), hosted Postgres (owner account,
-   PRD §20.3 — local run-through already ✅).
-10. Final review: V1 hackathon rules + V12 licence choice (owner); README completed
+10. Remaining M9 items: deploy + demo assets (needs hosting account), 4 AI-content
+    screenshots (cited answer, Roman Urdu, summary, quiz result — need the key; the
+    offline set of 9 was captured 4 Dec 2026), hosted Postgres (owner account,
+    PRD §20.3 — local run-through already ✅).
+11. Final review: V1 hackathon rules + V12 licence choice (owner); README completed
     4 Dec 2026 (§21 sections incl. architecture diagram, "How the AI works", env vars,
     roadmap, AI disclosure — owner still writes personal contribution + review text).
-    M10 additions (stretch features, E2E, test counts) folded into the README 5 Dec 2026.
+    M10 additions (stretch features, E2E, test counts) folded into the README 5 Dec 2026;
+    audit updates (236 tests, §11.4/NFR-4 notes) 7 Dec 2026.
 
 ## 7. PRD compliance review
 
 - ✅ Layering respected: pages → services → (ai + db); only providers import SDKs.
 - ✅ No hard-coded model IDs or API keys.
-- ✅ Full test pass: **233 passed / 1 E2E skip / 6 gated-live deselected**, ruff +
-  `ruff format` + mypy clean, coverage **78 %** ≥ 70 % CI gate (5 Dec 2026).
+- ✅ Full test pass: **236 passed / 2 E2E skips / 6 gated-live deselected**, ruff +
+  `ruff format` + mypy (73 files) clean, coverage **78.63 %** ≥ 70 % CI gate (7 Dec 2026).
+- ✅ Final PRD compliance audit (7 Dec 2026): NFR-4 disclosure in-product + tests; §11.4
+  mobile card list + responsive E2E at 360/768/1440 px; **NFR-7 — every `app/` module ≤ ~300
+  lines** (largest 298) via the D29 splits with re-exported public APIs.
 - ✅ M10 stretch complete (5 Dec 2026): BM25/MMR reranking (§13.4), streamed answers
   (FR-CHAT-9), persistent login via vetted cookie component + `sessions` table
   (§10.1 item 5, library suitability recorded in VERIFICATION_LOG V8b).
