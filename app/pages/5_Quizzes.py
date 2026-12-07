@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from html import escape
 
 import streamlit as st
 
@@ -258,7 +259,7 @@ def _render_results(attempt_id: uuid.UUID) -> None:
 
 
 def _history_tab() -> None:
-    """Attempt history table (FR-QUIZ-7)."""
+    """Attempt history: table on wide screens, card list on mobile (FR-QUIZ-7, §11.4)."""
     rows_data = quiz_service.history_rows(user_id)
     if not rows_data:
         components.empty_state(
@@ -277,7 +278,19 @@ def _history_tab() -> None:
         }
         for a, filename in rows_data[:30]
     ]
+    # Wide screens: the dataframe (PRD §11.4 hides it below 640px via CSS).
     st.dataframe(rows, use_container_width=True, hide_index=True)
+    # Narrow screens: a custom card list, toggled by the same media query.
+    # Filenames are user-controlled, so every value is HTML-escaped (SEC-8).
+    cards = "".join(
+        '<div class="ph-hist-card">'
+        f'<span class="ph-hist-when">{escape(r["Date"])}</span>'
+        f'<span class="ph-hist-doc">{escape(r["Document"])}</span>'
+        f'<span class="ph-hist-score">{escape(r["Score"])} · {escape(r["Percent"])}</span>'
+        "</div>"
+        for r in rows
+    )
+    st.markdown(f'<div class="ph-mobile-cards">{cards}</div>', unsafe_allow_html=True)
 
 
 main()

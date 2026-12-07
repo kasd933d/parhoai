@@ -273,3 +273,24 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 /* Two-column utility for feature grids (responsive) */
 .ph-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--sp-4); }
 .ph-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-4); }
+
+/* PRD §11.4: tables become card lists below 640px — the dataframe hides and
+   the custom card list rendered next to it takes over. */
+.ph-mobile-cards { display: none; }
+@media (max-width: 639px) {
+  [data-testid="stDataFrame"] { display: none !important; }
+  .ph-mobile-cards { display: flex; flex-direction: column; gap: var(--sp-2); }
+}
+.ph-hist-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius);
+  padding: var(--sp-3) var(--sp-4);
+  box-shadow: var(--ph-shadow);
+}
+.ph-hist-when { color: var(--ph-text-muted); font-size: .8rem; }
+.ph-hist-doc { font-weight: 600; color: var(--ph-text); }
+.ph-hist-score { color: var(--ph-primary); font-weight: 700; }

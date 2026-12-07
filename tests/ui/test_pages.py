@@ -92,6 +92,19 @@ def test_landing_has_no_app_pages(at: AppTest) -> None:
     assert "Quiz Generator" not in text
 
 
+def test_landing_discloses_ai_processing(at: AppTest) -> None:
+    """NFR-4 privacy disclosure is visible before login (PRD §11.3 A)."""
+    assert "processed by an AI provider" in _text(at)
+
+
+def test_upload_screen_discloses_ai_processing(authed: AppTest) -> None:
+    """NFR-4: the upload screen discloses AI processing and file retention."""
+    test = _run_page("2_Documents.py", authed)
+    text = _text(test)
+    assert "processed by an AI provider" in text
+    assert "original file is not stored after indexing" in text
+
+
 def test_register_form_creates_session(at: AppTest) -> None:
     """Submitting the register form authenticates the session."""
     email = f"reg{uuid.uuid4().hex[:8]}@test.com"
@@ -568,6 +581,46 @@ def test_quizzes_page_offers_topic_focus(authed: AppTest) -> None:
     focus = next(s for s in test.selectbox if s.key == "quiz_topic")
     assert "Photosynthesis" in focus.options
     assert "🎲 Generate quiz" in [b.label for b in test.button]
+
+
+def test_quiz_history_renders_mobile_card_list(authed: AppTest) -> None:
+    """§11.4: history renders the table **and** the <640px card list (FR-QUIZ-7).
+
+    The CSS media query swaps them; both must exist in the DOM for the swap
+    to work, and the card values must be HTML-escaped (filenames are
+    user-controlled — SEC-8).
+    """
+    from app.db.engine import session_scope
+    from app.db.models import Quiz, QuizQuestion
+    from app.services import quiz_service
+
+    uid = uuid.UUID(str(authed.session_state["user_id"]))
+    doc_id = _ready_document(uid)
+    with session_scope() as session:
+        quiz = Quiz(user_id=uid, document_id=doc_id, difficulty="mixed", language="en")
+        session.add(quiz)
+        session.flush()
+        session.add(
+            QuizQuestion(
+                quiz_id=quiz.id,
+                position=0,
+                question="What is 2+2?",
+                options=["3", "4", "5", "6"],
+                correct_index=1,
+                explanation="Basic arithmetic.",
+                pages=[1],
+                difficulty="easy",
+            )
+        )
+        quiz_id = str(quiz.id)
+    quiz_service.submit(uid, uuid.UUID(quiz_id), {})  # unanswered → 0/1 attempt
+
+    test = _run_page("5_Quizzes.py", authed, doc_id)
+    html = " ".join(str(m.value) for m in test.markdown)
+    assert "ph-mobile-cards" in html, "mobile card list must be rendered (§11.4)"
+    assert html.count("ph-hist-card") >= 1
+    assert "notes.pdf" in html, "the card must show the document name"
+    assert "0/1" in html, "the card must show the score"
 
 
 def test_study_mode_renders_readiness_and_topics(authed: AppTest) -> None:
