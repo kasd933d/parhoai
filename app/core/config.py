@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     # SecretStr: never printed in repr()/model_dump() (SEC-2).
     google_api_key: SecretStr = SecretStr("")
     groq_api_key: SecretStr = SecretStr("")
+    xai_api_key: SecretStr = SecretStr("")
 
     # --- Limits (PRD FR-DOC-2, NFR-9) ---
     max_upload_mb: int = Field(default=10, ge=1, le=100)
@@ -70,7 +71,12 @@ class Settings(BaseSettings):
     chunk_size: int = Field(default=1000, ge=200)
     chunk_overlap: int = Field(default=150, ge=0)
     top_k: int = Field(default=5, ge=1, le=20)
-    min_similarity: float = Field(default=0.35, ge=0.0, le=1.0)
+    #: Below this cosine score a retrieved chunk is irrelevant (FR-CHAT-4).
+    #: Tuned by V10 (`scripts/eval_retrieval.py --mode real`, 8 Dec 2026):
+    #: 0.35 let 20/20 out-of-doc questions through with real Gemini embeddings,
+    #: while 0.55 keeps 20/20 in-doc questions answerable (min score 0.639)
+    #: and refuses 19/20 out-of-doc at retrieval level.
+    min_similarity: float = Field(default=0.55, ge=0.0, le=1.0)
 
     # --- Retrieval stretch features (PRD §13.4, milestone M10) ---
     #: MMR diversity: 1.0 = off (pure cosine); < 1.0 penalises near-duplicates.
@@ -105,6 +111,8 @@ class Settings(BaseSettings):
             return bool(self.google_api_key.get_secret_value())
         if self.llm_provider == "groq":
             return bool(self.groq_api_key.get_secret_value())
+        if self.llm_provider == "grok":
+            return bool(self.xai_api_key.get_secret_value())
         return False
 
     @property

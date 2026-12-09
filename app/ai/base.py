@@ -1,7 +1,7 @@
 """Provider-agnostic AI contracts (PRD §13.1).
 
 Only ``ai/providers/*`` may import provider SDKs; everything else depends on
-these Protocols so swapping Gemini ↔ Groq needs no changes elsewhere.
+these Protocols so swapping Gemini ↔ Groq ↔ Grok needs no changes elsewhere.
 """
 
 from __future__ import annotations

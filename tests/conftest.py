@@ -17,10 +17,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 # Configure a test database BEFORE app modules read settings.
+# LLM/EMBEDDING providers are NOT pinned here: Settings defaults to gemini when
+# no .env exists (CI), while a real .env must flow through for RUN_LIVE tests.
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["APP_ENV"] = "development"
-os.environ.setdefault("LLM_PROVIDER", "gemini")
-os.environ.setdefault("EMBEDDING_PROVIDER", "gemini")
 
 from streamlit.runtime.pages_manager import PagesManager  # noqa: E402
 

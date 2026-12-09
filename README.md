@@ -114,7 +114,7 @@ Question (chat)
   → question embedded → cosine similarity over the document's chunk vectors
       (NumPy brute force — ≤ ~600 chunks per doc, milliseconds, no vector DB)
   → cosine candidate pool (30) → top-5 by score
-  → IF best score < MIN_SIMILARITY (default 0.35):
+  → IF best score < MIN_SIMILARITY (default 0.55):
         reply with the honest "not in this document" template — the LLM is
         never even called (FR-CHAT-4, prevents hallucination)
   → ELSE: rerank = optional BM25 RRF fusion (RETRIEVAL_HYBRID, off by default)
@@ -131,7 +131,7 @@ Question (chat)
   answer `NOT_FOUND` when the context lacks the answer; the second gate catches it.
 - **Provider abstraction** (`app/ai/base.py`): `LLMProvider` / `EmbeddingProvider`
   protocols; `factory.py` builds the concrete provider from `.env`
-  (`LLM_PROVIDER=gemini|groq`, `EMBEDDING_PROVIDER=gemini|local`). Swapping providers
+  (`LLM_PROVIDER=gemini|groq|grok`, `EMBEDDING_PROVIDER=gemini|local`). Swapping providers
   changes nothing outside `ai/providers/` and `.env`. Model IDs live only in the
   environment — never in code.
 - **Failure handling** (§13.10): every AI call has a 30 s timeout and exponential-backoff
@@ -178,12 +178,13 @@ template in [`.env.example`](.env.example), PRD §20.1):
 |---|---|---|
 | `APP_ENV` | `development` | `development` \| `production` (enforces stricter checks) |
 | `DATABASE_URL` | `sqlite:///./parhoai.db` | Production: `postgresql+psycopg://USER:PASS@HOST:5432/DB?sslmode=require` |
-| `LLM_PROVIDER` | `gemini` | `gemini` \| `groq` (fallback provider) |
+| `LLM_PROVIDER` | `gemini` | `gemini` \| `groq` \| `grok` (xAI, OpenAI-compatible) |
 | `LLM_MODEL` | – (required) | Generation model ID, e.g. `gemini-3.6-flash` (verified, V3) |
 | `EMBEDDING_PROVIDER` | `gemini` | `gemini` \| `local` (offline sentence-transformers) |
 | `EMBEDDING_MODEL` | – (required) | Embedding model ID, e.g. `gemini-embedding-001`, 768-dim (V3) |
 | `GOOGLE_API_KEY` | – | Gemini key from AI Studio — never committed |
 | `GROQ_API_KEY` | – | Only needed when `LLM_PROVIDER=groq` |
+| `XAI_API_KEY` | – | Only needed when `LLM_PROVIDER=grok` (xAI) |
 | `MAX_UPLOAD_MB` | `10` | Upload size cap (checked before reading the file) |
 | `MAX_PAGES` | `150` | Page-count cap per PDF |
 | `MAX_DOCS_PER_USER` | `5` | Concurrent documents per account |
@@ -215,8 +216,8 @@ API key in your environment."
 
 ## Security considerations
 
-- **Privacy (NFR-4):** your document text is sent to the configured AI provider (Gemini or
-  Groq) for processing — this is disclosed in the app itself (landing page, upload screen and
+- **Privacy (NFR-4):** your document text is sent to the configured AI provider (Gemini,
+  Groq or Grok) for processing — this is disclosed in the app itself (landing page, upload screen and
   Settings) as well as here. Only extracted text and chunk embeddings are stored; the original
   PDF bytes are discarded after indexing (FR-DOC-9), so no document is kept beyond its text.
 - Passwords hashed with bcrypt (cost factor 12); no plaintext credentials stored.

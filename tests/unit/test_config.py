@@ -17,7 +17,7 @@ def test_defaults_match_prd() -> None:
     assert s.chunk_size == 1000
     assert s.chunk_overlap == 150
     assert s.top_k == 5
-    assert s.min_similarity == 0.35
+    assert s.min_similarity == 0.55
     assert s.min_total_chars == 200
     assert s.min_page_chars == 50
     assert s.min_text_page_ratio == 0.3
@@ -46,6 +46,10 @@ def test_key_configuration_flags() -> None:
     assert s2.llm_key_configured is True
     s3 = Settings(_env_file=None, llm_provider="groq", groq_api_key="y", google_api_key="")
     assert s3.llm_key_configured is True
+    s5 = Settings(_env_file=None, llm_provider="grok", xai_api_key="z", google_api_key="")
+    assert s5.llm_key_configured is True
+    s6 = Settings(_env_file=None, llm_provider="grok", xai_api_key="", google_api_key="")
+    assert s6.llm_key_configured is False
     # local embeddings need no key
     s4 = Settings(_env_file=None, embedding_provider="local", google_api_key="")
     assert s4.embedding_key_configured is True

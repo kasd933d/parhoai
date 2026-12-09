@@ -18,7 +18,7 @@ log = get_logger(__name__)
 
 @lru_cache(maxsize=1)
 def get_llm() -> LLMProvider:
-    """Return the configured LLM provider (gemini | groq)."""
+    """Return the configured LLM provider (gemini | groq | grok)."""
     settings = get_settings()
     provider = settings.llm_provider.lower()
     if provider == "gemini":
@@ -29,6 +29,10 @@ def get_llm() -> LLMProvider:
         from app.ai.providers.groq_provider import GroqLLM
 
         return GroqLLM()
+    if provider == "grok":
+        from app.ai.providers.grok_provider import GrokLLM
+
+        return GrokLLM()
     raise ProviderNotConfiguredError(f"Unknown LLM_PROVIDER: {provider}")
 
 
