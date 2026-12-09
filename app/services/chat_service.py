@@ -177,6 +177,13 @@ def ask(
     llm = get_llm()
     text = _generate_grounded(llm, style, prep.user_prompt, prep.allowed_pages, user_id)
 
+    # LLM declined via the NOT_FOUND token (FR-CHAT-4 defence-in-depth: retrieval
+    # passed the gate but the context had no answer) — the template came back,
+    # so mark the turn not-found exactly like the retrieval gate does.
+    if text == chat_prompts.not_found_message(style):
+        turn = _save_turn(user_id, session_id, question, text, style, found=False, sources=[])
+        return ChatAnswer(text=turn.content, sources=[], found=False)
+
     # --- Persist (only successful answers — FR-CHAT-8) ---
     sources = [c.model_dump() for c in to_citations(prep.chunks)]
     turn = _save_turn(user_id, session_id, question, text, style, found=True, sources=sources)

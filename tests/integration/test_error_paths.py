@@ -12,7 +12,7 @@ import uuid
 import pytest
 
 from app.ai.factory import reset_provider_cache
-from app.ai.retry import call_with_retry
+from app.ai.retry import MAX_RETRY_AFTER_SECONDS, call_with_retry
 from app.core.errors import (
     AIQuotaExceededError,
     AIRateLimitedError,
@@ -119,6 +119,46 @@ def test_429_with_quota_body_surfaces_quota_message() -> None:
     with pytest.raises(AIQuotaExceededError) as exc:
         call_with_retry(fn, what="llm", sleep=lambda _s: None)
     assert str(exc.value) == "Today's AI limit has been reached. Please try again later."
+
+
+def test_429_body_retry_delay_is_honoured_then_succeeds() -> None:
+    """Bug #31 (found live 9 Dec 2026): Google's embed 429 carries the wait
+    window in the *body* ("Please retry in 47.87s"), not a Retry-After header —
+    the delay must be honoured instead of surfacing immediately, or every
+    multi-batch document ingest on the free tier fails at batch 3/100 RPM."""
+    calls = {"n": 0}
+    sleeps: list[float] = []
+
+    def fn() -> str:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise _HTTPError(
+                429,
+                "RESOURCE_EXHAUSTED. Quota exceeded for metric "
+                "embed_content_free_tier_requests, limit: 100. "
+                "Please retry in 47.878499795s.",
+            )
+        return "ok"
+
+    assert call_with_retry(fn, what="embed", sleep=sleeps.append) == "ok"
+    assert calls["n"] == 2
+    assert sleeps == [pytest.approx(47.878499795)]
+
+
+def test_429_body_retry_delay_is_capped_at_provider_max() -> None:
+    """A body delay above the cap sleeps MAX_RETRY_AFTER_SECONDS, not longer."""
+    calls = {"n": 0}
+    sleeps: list[float] = []
+
+    def fn() -> str:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise _HTTPError(429, "Please retry in 600s.")
+        return "ok"
+
+    assert call_with_retry(fn, what="embed", sleep=sleeps.append) == "ok"
+    assert calls["n"] == 2
+    assert sleeps == [MAX_RETRY_AFTER_SECONDS]
 
 
 def test_bad_request_400_is_not_retried() -> None:

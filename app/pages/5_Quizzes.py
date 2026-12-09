@@ -154,7 +154,9 @@ def _render_attempt() -> None:
             "Options",
             options=list(range(4)),
             format_func=_option_label,
-            index=current if current is not None else -1,
+            # None = no selection yet (Streamlit ≥1.54 clearable radio);
+            # index=-1 raises StreamlitValueOutOfRangeError (bug #30, found live).
+            index=current if current is not None else None,
             key=f"opt_{q.id}",
             label_visibility="collapsed",
         )

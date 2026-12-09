@@ -190,6 +190,27 @@ def test_not_found_gate_returns_template(
     assert all("teleportation" not in c["prompt"] for c in llm.calls)
 
 
+def test_llm_not_found_token_marks_answer_not_found(
+    user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai
+) -> None:
+    """FR-CHAT-4 defence-in-depth: retrieval passes, model declines.
+
+    The NOT_FOUND token must yield the template with ``found=False`` and NO
+    sources — never a "found" answer carrying citations (the contract in
+    ``ChatAnswer.found``), including in the persisted turn.
+    """
+    llm, _ = fake_ai
+    llm.reply = "**NOT_FOUND**"  # retrieval gate stays open; the LLM declines.
+    session_row = chat_service.get_or_create_session(user_id, ready_doc)
+    answer = chat_service.ask(user_id, session_row.id, "What is quantum teleportation?", Style())
+    assert answer.found is False, answer.text
+    assert "couldn't find this in your document" in answer.text.lower()
+    assert answer.sources == []
+    turns = chat_service.history(user_id, session_row.id)
+    assistant = [t for t in turns if t.role == "assistant"]
+    assert assistant and assistant[-1].sources == []
+
+
 def test_roman_urdu_not_found_template(
     user_id: uuid.UUID, ready_doc: uuid.UUID, fake_ai, monkeypatch
 ) -> None:

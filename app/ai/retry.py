@@ -2,12 +2,15 @@
 
 Retry on: timeout, connection errors, HTTP 429, 500/503.
 Backoff: 1 s → 2 s → 4 s (max 3 attempts), honouring ``Retry-After`` when the
-provider supplies it. Never logs payloads or keys.
+provider supplies it — as a header *or* in the error body (Google's embed 429
+says "Please retry in 47.87s" in the body only; bug #31). Never logs payloads
+or keys.
 """
 
 from __future__ import annotations
 
 import random
+import re
 import time
 from collections.abc import Callable
 from typing import TypeVar
@@ -29,6 +32,12 @@ T = TypeVar("T")
 MAX_ATTEMPTS = 3
 BASE_DELAY_SECONDS = 1.0
 MAX_DELAY_SECONDS = 8.0
+#: Cap when honouring a provider-supplied delay (header or body). Google's
+#: free-tier embed 429 asks to wait ~48 s — the 8 s backoff cap would retry
+#: inside the same exhausted window and fail again (bug #31).
+MAX_RETRY_AFTER_SECONDS = 60.0
+#: Google's body convention: "Please retry in 47.878499795s."
+_RETRY_IN_BODY = re.compile(r"retry in ([\d.]+)\s*s", re.IGNORECASE)
 #: Calls that should never be retried (permanent client errors).
 _FATAL_STATUS_CODES = {400, 401, 403, 404}
 
@@ -61,7 +70,15 @@ def _classify(exc: Exception) -> Exception:
                     retry_after = None
             # Body mentioning quota = daily limit, otherwise "busy".
             body = str(getattr(exc, "message", "")) or str(exc)
-            if "quota" in body.lower() and "rate" not in body.lower():
+            if retry_after is None:
+                # Google embeds the delay in the body, not a header:
+                # "Please retry in 47.878499795s." (bug #31).
+                match = _RETRY_IN_BODY.search(body)
+                if match:
+                    retry_after = float(match.group(1))
+            # A provider-supplied short delay means a per-minute rate window,
+            # even when the body also says "quota" (Google's wording).
+            if retry_after is None and "quota" in body.lower() and "rate" not in body.lower():
                 return AIQuotaExceededError()
             err = AIRateLimitedError()
             err.retry_after = retry_after  # type: ignore[attr-defined]
@@ -133,10 +150,11 @@ def call_with_retry(
         except Exception as exc:  # noqa: BLE001 - classified below
             classified = _classify(exc)
             if isinstance(classified, (AIRateLimitedError, AIQuotaExceededError)):
-                # Rate limits: respect Retry-After once, then surface to the user.
+                # Rate limits: respect the provider's delay once per attempt,
+                # then surface to the user (§13.10 / §17).
                 retry_after = getattr(classified, "retry_after", None)
                 if attempt < max_attempts - 1 and retry_after:
-                    sleep(min(float(retry_after), MAX_DELAY_SECONDS))
+                    sleep(min(float(retry_after), MAX_RETRY_AFTER_SECONDS))
                     last_error = classified
                     continue
                 log.warning("%s rate limited (attempt %d)", what, attempt + 1)

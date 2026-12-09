@@ -623,6 +623,55 @@ def test_quiz_history_renders_mobile_card_list(authed: AppTest) -> None:
     assert "0/1" in html, "the card must show the score"
 
 
+def test_quiz_attempt_view_renders_with_no_answers_selected(authed: AppTest) -> None:
+    """Bug #30 (found live 8 Dec 2026): the attempt view crashed before any answer.
+
+    ``st.radio(index=-1)`` raises ``StreamlitValueOutOfRangeError`` on
+    Streamlit 1.67; the no-selection default is ``index=None``. Render the
+    attempt view with an empty answers dict and assert it comes up clean.
+    """
+    from datetime import UTC, datetime
+
+    from app.db.engine import session_scope
+    from app.db.models import Quiz, QuizQuestion
+
+    uid = uuid.UUID(str(authed.session_state["user_id"]))
+    doc_id = _ready_document(uid)
+    with session_scope() as session:
+        quiz = Quiz(user_id=uid, document_id=doc_id, difficulty="easy", language="en")
+        session.add(quiz)
+        session.flush()
+        session.add(
+            QuizQuestion(
+                quiz_id=quiz.id,
+                position=0,
+                question="What is 2+2?",
+                options=["3", "4", "5", "6"],
+                correct_index=1,
+                explanation="Basic arithmetic.",
+                pages=[1],
+                difficulty="easy",
+            )
+        )
+        quiz_id = str(quiz.id)
+
+    test = AppTest.from_file(str(PAGES_DIR / "5_Quizzes.py"), default_timeout=30)
+    test.session_state["user_id"] = str(uid)
+    test.session_state["user_email"] = authed.session_state["user_email"]
+    test.session_state["active_document_id"] = str(doc_id)
+    test.session_state["active_quiz_id"] = quiz_id
+    test.session_state["quiz_answers"] = {}
+    test.session_state["quiz_started_at"] = datetime.now(UTC).isoformat()
+    test.run()
+    assert not test.exception, (
+        f"attempt view crashed with no answers selected: {[str(e.value) for e in test.exception]}"
+    )
+    html = " ".join(str(m.value) for m in test.markdown)
+    assert "Question 1 of 1" in html
+    assert len(test.radio) == 1  # the options radio renders, unselected
+    assert not test.radio[0].value  # index=None → empty state, not a crash
+
+
 def test_study_mode_renders_readiness_and_topics(authed: AppTest) -> None:
     """Study Mode shows readiness ring + topic grid from cached topics (FR-STUDY-1)."""
     uid = uuid.UUID(str(authed.session_state["user_id"]))
