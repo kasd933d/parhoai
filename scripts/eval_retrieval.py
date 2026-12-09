@@ -36,6 +36,7 @@ import json
 import math
 import re
 import sys
+import time
 import uuid
 from collections import Counter
 from dataclasses import dataclass, field
@@ -228,7 +229,7 @@ def resolve_embedder(mode: str):
     if mode == "real":
         from app.ai.factory import get_embedder
 
-        embedder = get_embedder()
+        embedder = _PacedEmbedder(get_embedder())
         model = getattr(embedder, "model", None) or getattr(embedder, "model_name", "default")
         return embedder, f"{embedder.name}:{model}"
     # auto: real when a key is configured, offline otherwise.
@@ -236,10 +237,63 @@ def resolve_embedder(mode: str):
     if settings.embedding_key_configured:
         from app.ai.factory import get_embedder
 
-        embedder = get_embedder()
+        embedder = _PacedEmbedder(get_embedder())
         model = getattr(embedder, "model", None) or getattr(embedder, "model_name", "default")
         return embedder, f"{embedder.name}:{model}"
     return OfflineBagOfWordsEmbedder(), "offline-bow (auto-fallback: no API key)"
+
+
+class _PacedEmbedder:
+    """Real-API embedder proxy: caches vectors and waits out embed throttling.
+
+    The free-tier embed metric allows 100 requests/minute and the sweep asks
+    the same questions for every (chunk_size, gate) combination — identical
+    inputs map to identical vectors, so caching is semantically neutral and
+    cuts the run to ~30 calls. Any remaining 429 (Retry-After ~14 s, longer
+    than the app's 8 s retry cap) is waited out here instead of aborting.
+    """
+
+    def __init__(self, inner, *, min_interval: float = 0.7, pause: float = 15.0, tries: int = 8):
+        self._inner = inner
+        self._min_interval = min_interval
+        self._pause = pause
+        self._tries = tries
+        self._last = 0.0
+        self._query_cache: dict[str, list[float]] = {}
+        self._doc_cache: dict[tuple[str, ...], list[list[float]]] = {}
+
+    def __getattr__(self, item):
+        return getattr(self._inner, item)
+
+    def _throttle(self) -> None:
+        wait = self._min_interval - (time.monotonic() - self._last)
+        if wait > 0:
+            time.sleep(wait)
+        self._last = time.monotonic()
+
+    def _run(self, fn, arg):
+        from app.core.errors import AIRateLimitedError
+
+        for attempt in range(self._tries):
+            self._throttle()
+            try:
+                return fn(arg)
+            except AIRateLimitedError:
+                if attempt == self._tries - 1:
+                    raise
+                print(f"embed throttled - pausing {self._pause:.0f}s (attempt {attempt + 1})")
+                time.sleep(self._pause)
+
+    def embed_query(self, text: str) -> list[float]:
+        if text not in self._query_cache:
+            self._query_cache[text] = self._run(self._inner.embed_query, text)
+        return self._query_cache[text]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        key = tuple(texts)
+        if key not in self._doc_cache:
+            self._doc_cache[key] = self._run(self._inner.embed_documents, list(key))
+        return self._doc_cache[key]
 
 
 # --------------------------------------------------------------------------- #
