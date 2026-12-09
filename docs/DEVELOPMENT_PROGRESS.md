@@ -1,6 +1,6 @@
 # Development Progress — ParhoAI
 
-**Last updated:** 7 Dec 2026 · **Current phase:** Phase 10 (M10 done + final PRD compliance audit done) — 236 tests green, coverage 78.63%, ruff + format + mypy (73 files) clean, both browser E2E tests green; remaining work is owner-gated (live AI key, deploy, screenshots)
+**Last updated:** 9 Dec 2026 · **Current phase:** Phase 11 (owner-gated live verification) — 246 offline tests green, coverage 78.96%, ruff + format + mypy (74 files) clean; **live suite 6/6** with real AI (Grok `grok-4.7` generation + Gemini embeddings, D31); V10 real-embedding run done (`MIN_SIMILARITY` tuned 0.35 → 0.55, D32); **V5 Roman-Urdu eval done (G5 PASS)**; **§18.5 live sweep done** (browser: auth/upload/chat/summaries/quiz ×3/study/settings/delete-account cascade; edge cases incl. 150-page ingest + 151-page and 10 MB rejections — bugs #30 and #31 found and fixed live); remaining owner-gated: deploy, screenshots/video, hosted Postgres
 
 ## 1. Milestones
 
@@ -11,18 +11,18 @@ Numbering follows PRD §22 exactly.
 | M0 | Project foundation (skeleton, config, DB, migrations) | ✅ Done | `app/core/*`, `app/db/*`, `migrations/`, `scripts/init_db.py`, config+DB tests pass; `streamlit run` works |
 | M1 | Authentication | ✅ Built | `services/auth_service.py`, `core/security.py`, `ui/auth_view.py`; register/login/logout verified in UI (29 Nov) + AppTest (2 Dec) |
 | M2 | PDF ingestion | ✅ Built | `app/pdf/*`, `services/document_service.py`, `pages/2_Documents.py`; fixture extraction tests + real upload verified in UI |
-| M3 | AI layer + embeddings | ✅ Built (live smoke pending key) | `app/ai/*`, `services/rate_limit_service.py`; unit tests pass — **real Gemini call needs `GOOGLE_API_KEY`** |
-| M4 | Grounded chat (RAG + citations) | ✅ Built (AC-CHAT live pending key) | `services/chat_service.py`, `ai/prompts/chat.py`, `ai/rag/citations.py`, `pages/3_Chat.py`, `tests/integration/test_rag_flow.py` |
-| M5 | Summarizer (5 modes + cache) | ✅ Built (live pending key) | `services/summary_service.py`, `pages/4_Summaries.py`, `tests/integration/test_summary_flow.py` |
+| M3 | AI layer + embeddings | ✅ Done (live-verified) | `app/ai/*`, `services/rate_limit_service.py`; live suite 6/6 with real Gemini embeddings + Grok `grok-4.7` (D31) |
+| M4 | Grounded chat (RAG + citations) | ✅ Done (live-verified) | `services/chat_service.py`, `ai/prompts/chat.py`, `ai/rag/citations.py`, `pages/3_Chat.py`, `tests/integration/test_rag_flow.py` — grounded + follow-up + not-found §17 row swept live 8 Dec |
+| M5 | Summarizer (5 modes + cache) | ✅ Done (live-verified) | `services/summary_service.py`, `pages/4_Summaries.py`, `tests/integration/test_summary_flow.py` — all 5 modes produced live (§18.5, 8 Dec) |
 | M6 | Quiz generator | ✅ Built | `services/quiz_service.py`, `pages/5_Quizzes.py`, `tests/integration/test_quiz_flow.py`, `tests/unit/test_quiz_validation.py` |
 | M7 | Explanation mode + Study Mode | ✅ Built | `services/study_service.py`, `services/explain_service.py`, `pages/6_Study_Mode.py`, `tests/unit/test_mastery.py` |
 | M8 | Dashboard, Settings, UI polish | ✅ Done | 24 AppTest cases (`tests/ui/test_pages.py`) cover the auth gate, all 7 pages, sidebar and validation paths; manual browser sweep passed 29 Nov; **9 screenshots captured 4 Dec 2026** (offline set; 4 AI-content shots pending key) |
-| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + `ruff format --check` + mypy + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **77 %** ✅; live-test suite `tests/live/` ✅ (6 gated tests incl. §18.4.4 prompt-injection); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4); Postgres run-through ✅ (3 Dec 2026, PostgreSQL 17.12, 46/46 checks — see §4); V10 retrieval-eval harness ✅ (`scripts/eval_retrieval.py`, offline baseline recall@5 = 1.00, see §4); `ruff format` repo-wide + `mypy` (basic) clean — 0 errors/63 files ✅ (4 Dec 2026); §12.3 layering audit — pages/ui no longer import `app.db` ✅ (4 Dec 2026); `tests/security/` folder (§19) ✅; 9 screenshots captured ✅ (4 Dec 2026)**. **Still to do:** live AI rows of §18.5 + real-embedding V10 run + 4 AI-content screenshots (needs key), deploy, demo video** |
+| M9 | Hardening & deployment | 🔄 In progress | CI workflow (`.github/workflows/ci.yml`: ruff + `ruff format --check` + mypy + pytest `-m "not live"` + `--cov-fail-under=70` + `pip-audit` + gitleaks) ✅; `pip-audit` → no known vulnerabilities ✅; coverage **77 %** ✅; live-test suite `tests/live/` ✅ (6 gated tests incl. §18.4.4 prompt-injection); manual secret scan clean ✅; **§16/§17 error-path audit + 15-test fault-injection suite ✅; §18.5 manual QA — offline subset ✅ (3 Dec 2026, see §4); Postgres run-through ✅ (3 Dec 2026, PostgreSQL 17.12, 46/46 checks — see §4); V10 retrieval-eval harness ✅ (`scripts/eval_retrieval.py`, offline baseline recall@5 = 1.00, see §4); `ruff format` repo-wide + `mypy` (basic) clean — 0 errors/63 files ✅ (4 Dec 2026); §12.3 layering audit — pages/ui no longer import `app.db` ✅ (4 Dec 2026); `tests/security/` folder (§19) ✅; 9 screenshots captured ✅ (4 Dec 2026); **V10 real-embedding run ✅ (8 Dec, D32); §18.5 live AI rows ✅ (8–9 Dec 2026, browser sweep — see §4); live suite 6/6 ✅**. **Still to do:** 4 AI-content screenshots (browser tool needs a visible desktop window — text evidence recorded instead), deploy, demo video** |
 | M10 | [Stretch] BM25/MMR/persistent login/streaming | ✅ Built (5 Dec 2026) | Part 1 `app/ai/rag/ranking.py` (MMR + BM25 RRF fusion) + `tests/unit/test_ranking.py` (15) · Part 2 `StreamingLLMProvider` + `chat_service.ask_stream()` + `st.write_stream` + `tests/integration/test_chat_streaming.py` (13) · Part 3 persistent login (`sessions` table, `session_service`, `app/ui/cookies.py`, migration `0002_sessions`) + `tests/unit/test_session_service.py` (12) + 5 UI tests + **real-browser E2E** `tests/e2e/test_persistent_login.py` (RUN_E2E=1, Playwright) |
 
 ## 2. Decisions
 
-See [DECISIONS.md](DECISIONS.md) for the full log (D1–D30). Summary:
+See [DECISIONS.md](DECISIONS.md) for the full log (D1–D32). Summary:
 
 - D1: Project root = `E:\AI Study Assistant` (no nesting).
 - D2: Python 3.13.7 (satisfies PRD's 3.11+).
@@ -227,6 +227,42 @@ See [DECISIONS.md](DECISIONS.md) for the full log (D1–D30). Summary:
     Fix: restored with `git checkout --`, redone with the edit tool only — **never rewrite
     source files through PowerShell text cmdlets** (lesson recorded for all later edits).
 
+### Live-verification pass (8–9 Dec 2026) — found by running the live suite + §18.5 sweep against real providers
+
+28. **Not-found template persisted as a *found* answer (FR-CHAT-4 contract break)**: when
+    retrieval passed the gate but the LLM answered `NOT_FOUND`, `_generate_grounded` returned
+    the template while `ask()` still saved the turn with `found=True` **and attached sources**
+    (the streaming path already handled this case). Caught by
+    `test_out_of_document_question_hits_not_found_gate` with real embeddings. Fix:
+    `chat_service.ask()` now detects the template, persists `found=False` with no sources and
+    returns `ChatAnswer(found=False)` — regression test
+    `test_llm_not_found_token_marks_answer_not_found`.
+29. **Test conftest force-pinned `LLM_PROVIDER=gemini` over `.env`**: `os.environ.setdefault`
+    in `tests/conftest.py` set the provider in the *process* environment, which outranks the
+    `.env` file in pydantic-settings — so live tests called Google's endpoint with
+    `grok-4.7` (404) after the provider switch (D31). Fix: removed the pin; config's own
+    `gemini` default still covers CI-without-`.env`, and a real `.env` now flows through.
+30. **Quiz attempt view crashed before any answer was selected (§18.5 sweep, 8 Dec)**:
+    `st.radio(..., index=-1)` (the "no selection yet" idiom) raises
+    `StreamlitValueOutOfRangeError` on Streamlit 1.67 — the attempt view rendered an error
+    screen the moment a quiz opened. Missed by tests because the quiz UI tests only asserted
+    the Generate button label, never the attempt view. Fix: `index=None` (1.67's clearable
+    radio) in `app/pages/5_Quizzes.py` — regression test
+    `test_quiz_attempt_view_renders_with_no_answers_selected` (attempt view with an empty
+    answers dict must come up clean).
+31. **Multi-batch document ingest failed on the embedding rate limit (§18.5, 9 Dec)**:
+    Google's free tier allows **100 embed-content requests/minute counted per text**, so a
+    150-page doc (3×40-text batches) deterministically hit 429 at batch 3. Google states the
+    wait window in the error **body** ("Please retry in 47.87s"), not a `Retry-After`
+    header; `retry._classify` only read the header, so `call_with_retry` surfaced
+    "AI service is busy" instead of waiting — every large upload failed. Fix:
+    parse `retry in Ns` from the body as `retry_after`, honour it up to
+    `MAX_RETRY_AFTER_SECONDS` (60 s; the old 8 s backoff cap would retry inside the same
+    exhausted window), and classify any body-supplied short delay as a rate limit rather
+    than a daily quota — regression tests
+    `test_429_body_retry_delay_is_honoured_then_succeeds` +
+    `test_429_body_retry_delay_is_capped_at_provider_max`.
+
 ## 4. Test summary
 
 **Commands actually run (2 Dec 2026, Python 3.13.7, `.venv`):**
@@ -305,6 +341,28 @@ diagnosed immediately.
 | module line-count sweep (`ReadAllLines` over `app/**.py`) | every module ≤ ~300 lines (NFR-7): largest = `document_service.py` **298**, then `5_Quizzes.py` 296, `summary_service.py` 276, `chat_service.py` 276 |
 | import smoke (`chat_service.__all__`, `quiz_service.__all__`, `Base.metadata`) | re-exports intact; **16 tables** registered; `from app.services.quiz_service import QuestionIn, shuffle_question, validate_quiz_json` works |
 
+**Live-verification run (8 Dec 2026 — owner key in `.env`, Grok generation + Gemini embeddings, D31):**
+
+| Command | Result |
+|---|---|
+| masked preflight (`get_llm().generate`) | **PASS** — `provider: grok`, `model: grok-4.7`, reply `OK` (xAI base `https://api.x.ai/v1` verified via `GET /v1/models`, 12 models listed) |
+| `RUN_LIVE=1 pytest tests/live -q -m live` | **6 passed in 362.81 s** — grounded citations, not-found gate (real embeddings @ 0.55), Roman Urdu script check, quiz JSON validity ≥90 % over 10 generations, both §18.4.4 injection tests |
+| `scripts/eval_retrieval.py --mode real --json …` | **PASS, exit 0** — recall@5 **1.00** at all chunk sizes; out-of-doc below gate **0.95** at 0.55 (0.00 at old 0.35); best config `1000/0.55` |
+| `scripts/eval_retrieval.py --mode real --hybrid --json …` | **PASS, exit 0** — identical numbers (D22 hybrid default unchanged) |
+| gate-clearance probe (real embeddings) | in-doc 20/20 ≥ 0.55 (min 0.639); out-of-doc 0/20 < 0.35, 19/20 < 0.55 |
+| `pytest -m "not live" --cov=app` | **243 passed, 2 skipped (E2E), 6 deselected (live)**, total coverage **78.29 %** (CI gate 70 %) |
+| `mypy app --ignore-missing-imports` | **Success: no issues found in 74 source files** |
+| `ruff check` + `ruff format --check` (app/tests/scripts) | **All checks passed / 114 files already formatted** |
+
+**Final gates (9 Dec 2026 — after bug #30/#31 fixes + V5/§18.5 docs):**
+
+| Command | Result |
+|---|---|
+| `pytest -m "not live" --cov=app --cov-fail-under=70` | **246 passed, 2 skipped (E2E), 6 deselected (live)** in 332.52 s, coverage **78.96 %** (exit 0) |
+| `ruff check app tests scripts` + `ruff format --check` | **All checks passed / 114 files already formatted** |
+| `mypy app --ignore-missing-imports` | **Success: no issues found in 74 source files** |
+| `RUN_E2E=1 pytest tests/e2e -q` | **2 passed in 181.68 s** (exit 0) — persistent login + §11.4 responsive matrix, re-run after bug #30/#31 changes |
+
 Coverage by layer (2 Dec 2026, total **74 %** — CI gate 70 %):
 
 - `core/` 87–100 %, `db/` 88–100 %, `pdf/` 84–100 %, `services/`: summary 95 %, auth 96 %,
@@ -380,9 +438,32 @@ Evidence = accessibility snapshots (session desktop not visible → screenshots 
 | 14 | Internet disabled | ⚠️ not performed by killing the NIC (would sever the agent's own model connection); connection-failure behaviour is covered by fault-injection tests — timeout → 3 retries → verbatim "Couldn't reach the AI service. Check your connection and try again." |
 | 15 | API key removed | ✅ every AI entry point (upload indexing, chat, summaries, quizzes, topics) shows the verbatim §17 missing-key message, never a crash or secret name |
 
-**Live rows still pending `GOOGLE_API_KEY`:** chat in EN/Simple EN/Roman Urdu, follow-up +
-not-found questions, summaries in all modes, quiz 3 difficulties + results, study-mode
-explanations, 150-page/10 MB live timing, V5 Roman-Urdu eval, V10 retrieval tuning.
+**Live rows — DONE (8–9 Dec 2026, real browser + real providers, Grok `grok-4.7` +
+Gemini embeddings):** account `sweep.dec8@example.com` (registered live, persistent
+cookie survived a server restart).
+
+| §18.5 live row | Result |
+|---|---|
+| Chat: grounded EN | ✅ answer cites `[p.1]` on the short fixture page (merged `page_start` citation) |
+| Chat: follow-up question | ✅ grounded in the same session |
+| Chat: question outside the document | ✅ verbatim §17 not-found message, `found=False`, no sources (bug #28 regression held live) |
+| Chat: Simple English + Roman Urdu styles | ✅ Roman Urdu replies in Latin script (no Urdu script), plain words |
+| Summaries | ✅ all 5 modes generated live |
+| Quiz: Easy | ✅ 1/5 correct, submitted, results rendered — ⏱ 290 s round |
+| Quiz: Medium | ✅ 2/5, ⏱ 242 s |
+| Quiz: Hard | ✅ 1/5, ⏱ 244 s |
+| Quiz history | ✅ grid shows all attempts |
+| Study Mode | ✅ readiness → topics → **Explain grounded `[p.1]`** |
+| Settings save | ✅ toast + DB verified (`user_settings.default_language = roman_urdu`) |
+| 150-page upload (live embeddings) | ✅ **Ready** — 150 pages, 379,812 chars, ~4 min including rate-limit waits; found + fixed **bug #31** (embedding 429 retry window in the body) |
+| 151-page rejection | ✅ verbatim: "This PDF has 151 pages; the limit is 150. Please upload a shorter part." |
+| 10 MB rejection | ✅ verbatim: "This file is larger than 10 MB. Please upload a smaller PDF or split it." (service-level; browser upload tool caps at 5 MiB so the UI click is covered by `test_oversize_boundary`) |
+| Delete document | ✅ confirm flow ("Yes, delete") |
+| Delete account + cascade (PRD §8.8) | ✅ typed-DELETE flow → logged out; DB: user **GONE**, all **14 orphan checks = 0** (sessions, documents, chunks, topics, summaries, chats, messages, quizzes, questions, attempts, answers, usage, settings, progress) — found + fixed **bug #30** earlier in this sweep (quiz attempt view crash) |
+| Screenshots | ⚠️ blocked: `browser.screenshot` requires a visible desktop window; accessibility snapshots recorded as evidence instead |
+
+Also live: **V5 Roman-Urdu eval (G5 PASS, avg 4.1)** and **V10 `--mode real` +
+`--hybrid` PASS** — see `MODEL_EVAL.md` / `VERIFICATION_LOG.md`.
 
 QA artifacts: `scripts/qa_seed.py` (offline seeding of a Ready document for manual QA —
 deterministic local embedder, test data only); generated `uploads_qa/*.pdf` removed after the run.
@@ -446,12 +527,13 @@ nothing was left running or on disk.
 8. ~~Final PRD compliance-gap audit (NFR-4 disclosure, §11.4 responsive cards, NFR-7
    module sizes).~~ ✅ 7 Dec 2026 — bugs #23–#27 in §3, D29/D30; suite 236 passed /
    78.63 %, both E2E green, every app module ≤ ~300 lines.
-9. **Owner:** provide `GOOGLE_API_KEY` → run `RUN_LIVE=1 pytest tests/live`, the live M3 smoke
-   test, AC-CHAT live test and the Roman-Urdu eval (PRD §12) → update `VERIFICATION_LOG.md`
-   (V5, V10); then finish the live rows of §18.5.
+9. ~~provide key → live suite + V5 + V10 + §18.5 live rows~~ ✅ 8–9 Dec 2026 — live
+   suite 6/6, V5 Roman-Urdu eval (G5 PASS), V10 `--mode real` + `--hybrid`, full §18.5
+   live browser sweep (table in §4); bugs #28–#31 found and fixed along the way.
 10. Remaining M9 items: deploy + demo assets (needs hosting account), 4 AI-content
-    screenshots (cited answer, Roman Urdu, summary, quiz result — need the key; the
-    offline set of 9 was captured 4 Dec 2026), hosted Postgres (owner account,
+    screenshots (cited answer, Roman Urdu, summary, quiz result — now blocked only by the
+    browser tool needing a visible desktop window, not by keys; a11y snapshots recorded as
+    evidence, offline set of 9 captured 4 Dec 2026), hosted Postgres (owner account,
     PRD §20.3 — local run-through already ✅).
 11. Final review: V1 hackathon rules + V12 licence choice (owner); README completed
     4 Dec 2026 (§21 sections incl. architecture diagram, "How the AI works", env vars,
@@ -475,7 +557,10 @@ nothing was left running or on disk.
   `pytest -m "not live"` with `--cov-fail-under=70`, `pip-audit`, gitleaks secret scan.
 - ✅ §17 error matrix: every row either implemented with the verbatim message or fault-injection
   tested (`tests/integration/test_error_paths.py`).
-- ✅ §18.5 manual QA — offline subset (3 Dec 2026, 15 rows in §4).
+- ✅ §18.5 manual QA — offline subset (3 Dec 2026, 15 rows in §4) **+ live rows (8–9 Dec
+  2026, real browser + real providers, 18-row table in §4)**.
+- ✅ Live AI verification (8–9 Dec 2026): `RUN_LIVE=1 pytest tests/live` → **6/6 passed**,
+  preflight PASS (`grok` / `grok-4.7`), V5 eval G5 PASS, V10 real-embedding run PASS —
+  details in `VERIFICATION_LOG.md` / `MODEL_EVAL.md`.
 - ✅ Postgres run-through (PRD §20, 3 Dec 2026): `alembic upgrade head` + `scripts/pg_smoke.py`
   → 46/46 checks on PostgreSQL 17.12 (schema, scoping, JSON columns, composite PKs, cascade).
-- ⏳ Live AI verification pending owner key (`RUN_LIVE=1 pytest tests/live`).

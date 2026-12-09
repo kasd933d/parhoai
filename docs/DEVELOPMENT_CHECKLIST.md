@@ -1,6 +1,6 @@
 # Development Checklist — ParhoAI
 
-> Generated from PRD §20. Updated as work progresses (22 Nov 2026; last touch 7 Dec 2026).
+> Generated from PRD §20. Updated as work progresses (22 Nov 2026; last touch 9 Dec 2026).
 
 ## Milestones
 
@@ -9,12 +9,12 @@ Numbering follows PRD §22.
 - [x] M0 — Project foundation (skeleton, config, logging, errors, DB engine + models + migrations)
 - [x] M1 — Authentication (register/login/logout, bcrypt, throttling, session gate)
 - [x] M2 — PDF ingestion (uploader, validators, extractor, cleaner, documents list/delete, status)
-- [x] M3 — AI layer + embeddings (provider abstraction, retry, rate limit, chunker, retriever) — *live API call pending key*
-- [x] M4 — Grounded chat (RAG Q&A with citations, history, clear, style selector, not-found gate) — *AC-CHAT live tests pending key*
-- [x] M5 — Summarizer (5 modes, map-reduce, cache, download) — *live pending key*
+- [x] M3 — AI layer + embeddings (provider abstraction, retry, rate limit, chunker, retriever) — *live-verified 8 Dec 2026 (Grok `grok-4.7` + Gemini embeddings, D31)*
+- [x] M4 — Grounded chat (RAG Q&A with citations, history, clear, style selector, not-found gate) — *AC-CHAT live tests passed 8 Dec 2026 (6/6 suite)*
+- [x] M5 — Summarizer (5 modes, map-reduce, cache, download) — *live-verified 8 Dec 2026 (§18.5 sweep)*
 - [x] M6 — Quiz generator (JSON validation, shuffle, attempts, history)
 - [x] M7 — Explanation mode + Study Mode (topics, mastery, revision Q&A, next-topic, explain panel)
-- [x] M8 — Dashboard, Settings, UI polish (24 AppTest UI cases + manual browser sweep; screenshots pending live UI pass)
+- [x] M8 — Dashboard, Settings, UI polish (24 AppTest UI cases + manual browser sweep; §18.5 live browser sweep passed 8–9 Dec 2026; 4 AI-content screenshots blocked only by the capture tool needing a visible desktop window — a11y snapshots recorded instead)
 - [ ] M9 — Hardening & deployment
   - [x] Full test suite green: **186 passed** (ruff + format + mypy clean, 4 Dec 2026)
   - [x] Coverage ≥ 70 %: **77 %** with `--cov-fail-under=70` (CI gate)
@@ -25,12 +25,12 @@ Numbering follows PRD §22.
   - [x] `tests/security/` folder (PRD §19): `test_security.py` moved there (16 tests)
   - [x] `pip-audit` run: no known vulnerabilities
   - [x] Secret scan: manual pattern scan clean (no `AIza`/`sk-`/`ghp_`/`AKIA` anywhere); gitleaks job in CI (no local binary)
-  - [x] Live AI test suite (`tests/live/`, gated by `RUN_LIVE=1` + key, deselected in CI) — 6 tests incl. **§18.4.4 prompt-injection** (2 added 4 Dec 2026) — *executes once key provided*
+  - [x] Live AI test suite (`tests/live/`, gated by `RUN_LIVE=1` + key, deselected in CI) — 6 tests incl. **§18.4.4 prompt-injection** (2 added 4 Dec 2026) — **executed 8 Dec 2026: 6 passed in 362.81 s** (Grok `grok-4.7` generation + Gemini embeddings)
   - [x] §16/§17 error-path audit: fault-injection suite `tests/integration/test_error_paths.py` (15 tests, verbatim §17 messages) + retry/DB-failure fixes (bugs #13/#14)
   - [x] Manual QA per PRD §18.5 — **offline subset** (3 Dec 2026): register, 150-page upload, size caps, delete document, chat/summaries/quiz/study error paths, settings save, delete account (+ cascade test), mobile viewport (390 px, 6 pages), API-key-removed rows
-  - [ ] Manual QA per PRD §18.5 — **live AI rows** (EN/Simple EN/Roman Urdu chat, not-found, summaries all modes, quiz difficulties + results, study explanations, internet-disabled timing) — *needs `GOOGLE_API_KEY`*
+  - [x] Manual QA per PRD §18.5 — **live AI rows** — *done 8–9 Dec 2026 (real browser + Grok/Gemini): grounded/follow-up/not-found chat in EN + Simple EN + Roman Urdu (§17 verbatim), all 5 summary modes, quiz Easy/Medium/Hard full rounds with results + history, study-mode explain grounded `[p.1]`, settings save (DB-verified), 150-page live ingest → Ready (found + fixed bug #31), 151-page + 10 MB verbatim rejections, delete document + delete account cascade (14 orphan checks = 0) — full table in `docs/DEVELOPMENT_PROGRESS.md` §4. Internet-disabled row not performed (would sever the agent's own connection; covered by fault-injection tests)*
   - [x] Postgres run-through (PRD §20) — ✅ 3 Dec 2026, PostgreSQL 17.12: `alembic upgrade head` → all 15 tables; `scripts/pg_smoke.py` → **46/46 checks pass** (auth, settings, user scoping, cosine retrieval, chat, quiz/attempts/JSON, summary cache, progress, usage counters, delete-account cascade, cleanup); idempotent re-run also green
-  - [x] Retrieval eval harness (V10, PRD §18.2) — `scripts/eval_retrieval.py`: 20 Q/A recall@5 + out-of-doc gate sweep over `CHUNK_SIZE`×`MIN_SIMILARITY`; offline baseline **recall@5 = 1.00**, best offline config 1000/0.45; 12 tests in `tests/unit/test_eval_retrieval.py` — *real-embedding run pending key*
+  - [x] Retrieval eval harness (V10, PRD §18.2) — `scripts/eval_retrieval.py`: 20 Q/A recall@5 + out-of-doc gate sweep over `CHUNK_SIZE`×`MIN_SIMILARITY`; offline baseline **recall@5 = 1.00**; 12 tests in `tests/unit/test_eval_retrieval.py` — **real-embedding run 8 Dec 2026: PASS (recall@5 1.00 all chunk sizes, out-of-doc 0.95 below gate @ 0.55), `MIN_SIMILARITY` tuned 0.35 → 0.55 (D32), `--hybrid` identical (D22 default unchanged)**
   - [x] README complete per PRD §21 — tagline, demo/screenshots placeholders, features, architecture diagram, tech stack, "How the AI works" (RAG pipeline), setup, env-var table, tests, limitations, roadmap, AI-assisted-development disclosure; *personal-contribution + owner-review text left for the owner*
   - [ ] Public deploy + demo assets — *needs hosting account*
 - [x] M10 — [Stretch] BM25/MMR/persistent login/streaming (5 Dec 2026)
@@ -76,10 +76,10 @@ Numbering follows PRD §22.
 - [x] Integration tests for main workflows (RAG flow, quiz flow, summary/topics flow, §17 error paths)
 - [x] Test database isolated from development DB (in-memory SQLite per test)
 - [x] Streamlit AppTest UI tests (auth gate, register/login validation, all 7 pages ± ready document, sidebar, settings save, failed-ask error bubble) — `tests/ui/test_pages.py`
-- [x] Automated test run — **`pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` → 236 passed, 2 skipped (E2E), 6 deselected, coverage 78.63 %** (7 Dec 2026)
+- [x] Automated test run — **`pytest tests/ -q -m "not live" --cov=app --cov-fail-under=70` → 246 passed, 2 skipped (E2E), 6 deselected, coverage 78.96 %** (9 Dec 2026, after bug #30/#31)
 - [x] `ruff check app tests scripts migrations` clean — **All checks passed**
-- [x] Coverage measured and above CI gate — **78.63 %** (gate 70 %)
-- [x] Live AI tests written and gated (`tests/live/`, `RUN_LIVE=1`, `-m "not live"` in CI)
+- [x] Coverage measured and above CI gate — **78.96 %** (gate 70 %)
+- [x] Live AI tests written and gated (`tests/live/`, `RUN_LIVE=1`, `-m "not live"` in CI) — **run live 8 Dec 2026: 6/6 passed**
 - [x] `pip-audit` — no known vulnerabilities
 - [x] Browser smoke test (register → login → nav → upload → all 7 pages → settings → logout)
 - [x] §18.5 manual QA, offline subset incl. mobile viewport + delete account (3 Dec 2026, `docs/DEVELOPMENT_PROGRESS.md` §4)
@@ -95,7 +95,7 @@ Numbering follows PRD §22.
 - [x] Development progress log (`docs/DEVELOPMENT_PROGRESS.md`)
 - [x] Decision log (`docs/DECISIONS.md`)
 - [x] Verification log (`docs/VERIFICATION_LOG.md`)
-- [x] Screenshots — **9 captured 4 Dec 2026** via `scripts/capture_screenshots.py` (headless Chromium/Playwright; desktop 1280×800 + mobile 390 px) in `docs/screenshots/`: landing, dashboard, upload, chat, summaries, quizzes, study, settings, mobile. **4 AI-content shots (cited answer, Roman Urdu, populated summary, quiz result) pending the live-API pass** — see `docs/screenshots/README.md`
+- [x] Screenshots — **9 captured 4 Dec 2026** via `scripts/capture_screenshots.py` (headless Chromium/Playwright; desktop 1280×800 + mobile 390 px) in `docs/screenshots/`: landing, dashboard, upload, chat, summaries, quizzes, study, settings, mobile. **4 AI-content shots (cited answer, Roman Urdu, populated summary, quiz result) blocked by tooling**: `browser.screenshot` requires a visible desktop window, which this session cannot show — accessibility snapshots recorded as evidence instead; re-capture once the window is visible (or run `scripts/capture_screenshots.py` against a live server). See `docs/screenshots/README.md`
 
 ## Deployment
 
@@ -105,7 +105,7 @@ Numbering follows PRD §22.
 - [x] Database migration strategy (Alembic `0001_initial` + `scripts/init_db.py`)
 - [x] `.gitignore` excludes `.env`, `.venv`, `uploads`, `*.db`, `__pycache__`
 - [x] CI workflow (`.github/workflows/ci.yml`, PRD §18.6)
-- [x] Git repo committed in milestone layers (23 thematic commits `e59da6a..HEAD` on `main`: M0–M10, M9 hardening, + 3 PRD-audit commits 7 Dec 2026)
+- [x] Git repo committed in milestone layers (23 thematic commits `e59da6a..40696d1` on `main`: M0–M10, M9 hardening, + 3 PRD-audit commits 7 Dec 2026, + live-verification commits 8 Dec 2026)
 - [ ] Final deployment verification (needs API key + hosting account)
 
 ## Security
@@ -119,7 +119,7 @@ Numbering follows PRD §22.
 
 - [x] `docs/SUBMISSION.md` drafted — all §21 text blocks ready to paste (title, ≤280-char
   description, problem/solution, AI explanation, demo-video script); ⏳ items flagged for owner
-- [x] `docs/MODEL_EVAL.md` — V5 Roman-Urdu 10-prompt protocol + rubric ready; scores pending key
+- [x] `docs/MODEL_EVAL.md` — V5 Roman-Urdu 10-prompt protocol + rubric; **scores recorded 8 Dec 2026: avg 4.1 (Correctness 4.1, Simplicity 4.8) → G5 PASS** — owner re-check welcome
 - [ ] Repository link (after `git init` + remote)
 - [ ] Demo video (3–5 min)
 - [ ] README reviewed
