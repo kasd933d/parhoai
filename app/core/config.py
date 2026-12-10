@@ -100,6 +100,22 @@ class Settings(BaseSettings):
             return ""
         return v
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _pin_sqlalchemy_driver(cls, v: object) -> object:
+        """Route hosted-Postgres URLs to the installed driver (psycopg 3).
+
+        Neon emits ``postgres://…`` (often with ``?sslmode=require``), but a
+        bare ``postgres://``/``postgresql://`` scheme makes SQLAlchemy default
+        to psycopg2 — not installed (the project pins ``psycopg[binary]``,
+        PRD §20). Pin the driver explicitly; SQLite URLs pass through.
+        """
+        if not isinstance(v, str):
+            return v
+        if v.startswith(("postgres://", "postgresql://")):
+            return "postgresql+psycopg://" + v.split("://", 1)[1]
+        return v
+
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"

@@ -1,0 +1,45 @@
+# ParhoAI — Render Blueprint (files only; nothing is deployed by this file).
+# Single Streamlit app (no separate backend). Secrets are NOT stored here:
+# variables marked `sync: false` are filled in the Render dashboard on first
+# deploy — copy values from your local .env (never commit .env).
+services:
+  - type: web
+    name: parhoai
+    runtime: python
+    pythonVersion: "3.13.7"       # built/tested on 3.13.7 (pyproject requires >=3.11)
+    buildCommand: pip install -r requirements.txt
+    # Bind 0.0.0.0 and honour Render's $PORT (PRD §19 / Render requirement).
+    startCommand: >-
+      streamlit run app/main.py
+      --server.address=0.0.0.0
+      --server.port=$PORT
+      --server.headless=true
+    # Streamlit's built-in health endpoint (no custom backend exists).
+    healthCheckPath: /_stcore/health
+    envVars:
+      # --- Required ---
+      - key: APP_ENV
+        value: production          # enables the fail-fast production config gate
+      - key: DATABASE_URL          # REQUIRED: pooled Neon URL (?sslmode=require)
+        sync: false
+      - key: DATABASE_URL_UNPOOLED # REQUIRED: direct Neon URL, one-time migrations only
+        sync: false
+      - key: LLM_PROVIDER          # gemini | groq | grok
+        sync: false
+      - key: LLM_MODEL             # e.g. gemini-3.6-flash / grok model ID
+        sync: false
+      - key: EMBEDDING_PROVIDER    # gemini | local
+        sync: false
+      - key: EMBEDDING_MODEL       # e.g. gemini-embedding-001
+        sync: false
+      - key: GOOGLE_API_KEY        # required for Gemini embeddings (and Gemini LLM)
+        sync: false
+      - key: XAI_API_KEY           # required when LLM_PROVIDER=grok
+        sync: false
+      # --- Optional (only for their provider) ---
+      - key: GROQ_API_KEY          # only when LLM_PROVIDER=groq
+        sync: false
+      # --- Optional limits (code defaults apply when unset) ---
+      # MAX_UPLOAD_MB, MAX_PAGES, MAX_DOCS_PER_USER, AI_REQUESTS_PER_10_MIN,
+      # AI_REQUESTS_PER_DAY, SESSION_TTL_DAYS — set only to override defaults.
+      # SECRET_KEY is NOT used by the app (see README env table).

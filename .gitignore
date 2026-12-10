@@ -25,3 +25,14 @@ htmlcov/
 .vscode/
 .DS_Store
 Thumbs.db
+.neon
+node_modules/
+
+# Neon CLI scaffolding (not app code — never commit)
+neon.ts
+package.json
+package-lock.json
+
+# Neon local env (credentials - never commit)
+.env.local
+.env.*.local
