@@ -6,12 +6,20 @@ protects every app page (PRD §10.1 step 4). Page routing uses ``st.navigation``
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import streamlit as st
 
-from app.core.config import get_settings
-from app.core.logging import get_logger, setup_logging
+# Streamlit (e.g. Community Cloud) puts only this script's folder on sys.path,
+# not the repo root, so add it to make the ``app.*`` imports below work from
+# any working directory.
+_REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from app.core.config import get_settings  # noqa: E402
+from app.core.logging import get_logger, setup_logging  # noqa: E402
 
 setup_logging()
 log = get_logger(__name__)
