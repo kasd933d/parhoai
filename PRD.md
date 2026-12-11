@@ -313,7 +313,7 @@ Styles can be combined (e.g., Roman Urdu + Step by step).
 ## 11. UI/UX Specifications
 
 ### 11.1 Design system
-- **Framework:** Streamlit with `st.set_page_config(layout="wide")`, custom CSS injected from `app/ui/styles.css`, theme in `.streamlit/config.toml`.
+- **Framework:** Streamlit with `st.set_page_config(layout="wide")`, custom CSS injected from `app/ui/styles.py`, theme in `.streamlit/config.toml`.
 - **Colour tokens (light / dark):** Primary indigo `#4F46E5` / `#818CF8`; Accent teal `#14B8A6`; Background `#F8FAFC` / `#0F172A`; Surface (cards) `#FFFFFF` / `#1E293B`; Text `#0F172A` / `#E2E8F0`; Success `#16A34A`; Warning `#D97706`; Danger `#DC2626`. Verify contrast AA in both themes.
 - **Typography:** Inter (UI) via Google Fonts CSS import, fallback system-ui; headings 600 weight; base 16 px; line-height 1.6. Code/mono: `ui-monospace`.
 - **Spacing scale:** 4 / 8 / 12 / 16 / 24 / 32 px; card radius 12 px; soft shadow `0 1px 3px rgba(0,0,0,.08)`.
@@ -929,7 +929,7 @@ parhoai/
 │   │   └── 7_Settings.py
 │   ├── ui/
 │   │   ├── components.py         # reusable cards, chips, empty states
-│   │   ├── styles.css            # design tokens + component CSS
+│   │   ├── styles.py             # design tokens + component CSS (single source)
 │   │   ├── auth_view.py          # login/register UI
 │   │   └── state.py              # session_state helpers, require_login()
 │   ├── services/

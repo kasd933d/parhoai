@@ -25,7 +25,7 @@ user_id = state.require_login()
 def main() -> None:
     """Render Study Mode."""
     components.brand_header("Study Mode")
-    st.markdown('<div class="ph-page-title">Study Mode</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="ph-page-title">Study Mode</h1>', unsafe_allow_html=True)
 
     document_id = state.get_active_document_id()
     if document_id is None:
@@ -54,7 +54,7 @@ def main() -> None:
             nt = overview.next_topic
             st.markdown(
                 f'<div class="ph-card"><div class="ph-subtitle">Suggested next topic</div>'
-                f'<h3 style="margin:.2rem 0;">{nt.topic.name}</h3>'
+                f'<h2 style="margin:.2rem 0;">{nt.topic.name}</h2>'
                 f'<div class="ph-subtitle">{nt.pages_label} · {nt.status}</div></div>',
                 unsafe_allow_html=True,
             )
@@ -71,7 +71,7 @@ def main() -> None:
         st.info("Topics are generated once per document — they'll appear here shortly.")
         return
 
-    st.markdown("#### Topics")
+    st.markdown("## Topics")
     for item in overview.topics:
         with st.container(border=True):
             c1, c2 = st.columns([3, 1])

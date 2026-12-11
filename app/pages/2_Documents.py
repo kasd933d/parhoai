@@ -26,7 +26,7 @@ def _upload_panel() -> None:
     st.markdown(
         f"""
         <div class="ph-card">
-          <h3 style="margin-top:0;">⬆️ Upload a PDF</h3>
+          <h2 style="margin-top:0;">⬆️ Upload a PDF</h2>
           <p class="ph-subtitle">PDF, up to {settings.max_upload_mb} MB, up to
           {settings.max_pages} pages, text-based only (scanned PDFs are rejected for now).</p>
         </div>
@@ -138,7 +138,7 @@ def _document_card(doc) -> None:  # type: ignore[no-untyped-def]
 def main() -> None:
     """Render the Documents page."""
     components.brand_header("My Documents")
-    st.markdown('<div class="ph-page-title">My Documents</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="ph-page-title">My Documents</h1>', unsafe_allow_html=True)
     st.markdown(
         '<p class="ph-subtitle">Upload PDFs and manage your study material.</p>',
         unsafe_allow_html=True,

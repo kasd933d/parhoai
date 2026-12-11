@@ -20,6 +20,7 @@ if _REPO_ROOT not in sys.path:
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.logging import get_logger, setup_logging  # noqa: E402
+from app.ui.styles import STYLES_CSS, text_size_css  # noqa: E402
 
 setup_logging()
 log = get_logger(__name__)
@@ -35,12 +36,13 @@ st.set_page_config(
 
 
 def _inject_styles() -> None:
-    """Load the design-system CSS (PRD §11.1). Static file only (SEC-8)."""
-    css_path = Path(__file__).parent / "ui" / "styles.css"
-    if css_path.exists():
-        st.markdown(
-            f"<style>{css_path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True
-        )
+    """Inject the shared design system once per run (PRD §11.1, SEC-8: static CSS only).
+
+    The CSS lives in ``app/ui/styles.py`` — the single source for every page.
+    ``text_size_css`` appends the Text size override (Settings → st.session_state).
+    """
+    scale = st.session_state.get("ph_text_size", "Normal")
+    st.markdown(f"<style>{STYLES_CSS}{text_size_css(scale)}</style>", unsafe_allow_html=True)
 
 
 def _show_setup_error(message: str) -> None:

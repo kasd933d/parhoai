@@ -65,7 +65,7 @@ def _empty_state(document_id) -> None:  # type: ignore[no-untyped-def]
         """
         <div class="ph-empty">
           <div class="ph-empty-icon">💬</div>
-          <h3>Ask anything about your document</h3>
+          <h2>Ask anything about your document</h2>
           <p>ParhoAI answers only from your PDF and cites the page numbers it used.</p>
         </div>
         """,
@@ -85,6 +85,7 @@ def _empty_state(document_id) -> None:  # type: ignore[no-untyped-def]
 def main() -> None:
     """Render the chat page."""
     components.brand_header("Chat with your document")
+    st.markdown('<h1 class="ph-page-title">Chat</h1>', unsafe_allow_html=True)
 
     document_id = state.get_active_document_id()
     if document_id is None:

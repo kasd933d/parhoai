@@ -69,7 +69,7 @@ def empty_state(
         f"""
         <div class="ph-empty">
           <div class="ph-empty-icon" aria-hidden="true">{icon}</div>
-          <h3>{html.escape(title)}</h3>
+          <h2>{html.escape(title)}</h2>
           <p>{html.escape(message)}</p>
         </div>
         """,

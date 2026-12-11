@@ -1,11 +1,12 @@
 # ParhoAI — Streamlit theme & server settings (PRD §11.1)
+# Extra component CSS lives in app/ui/styles.py (injected once by main.py).
 [theme]
 base = "light"
 primaryColor = "#4F46E5"
-backgroundColor = "#F8FAFC"
+backgroundColor = "#F6F7FB"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#0F172A"
-borderColor = "#E2E8F0"
+borderColor = "#CBD5E1"
 font = "sans serif"
 
 [server]

@@ -29,7 +29,7 @@ MODE_LABELS = {
 def main() -> None:
     """Render the Summaries page."""
     components.brand_header("Smart Summarizer")
-    st.markdown('<div class="ph-page-title">Summaries</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="ph-page-title">Summaries</h1>', unsafe_allow_html=True)
     st.markdown(
         '<p class="ph-subtitle">Turn your document into revision-ready notes.</p>',
         unsafe_allow_html=True,

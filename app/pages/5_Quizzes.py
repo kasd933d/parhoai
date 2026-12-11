@@ -28,7 +28,7 @@ DIFFICULTY_LABELS = {
 def main() -> None:
     """Render the Quizzes page with tab navigation (setup / history)."""
     components.brand_header("Quiz Generator")
-    st.markdown('<div class="ph-page-title">Quizzes</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="ph-page-title">Quizzes</h1>', unsafe_allow_html=True)
 
     tab_attempt, tab_history = st.tabs(["🎯 Take a quiz", "📜 History"])
 
@@ -58,7 +58,7 @@ def _attempt_tab() -> None:
 
     # ---- Setup card ----
     st.markdown(
-        '<div class="ph-card"><h3 style="margin-top:0;">⚙️ Quiz setup</h3></div>',
+        '<div class="ph-card"><h2 style="margin-top:0;">⚙️ Quiz setup</h2></div>',
         unsafe_allow_html=True,
     )
     c1, c2, c3, c4 = st.columns([1, 1, 1, 1])
@@ -212,14 +212,14 @@ def _render_results(attempt_id: uuid.UUID) -> None:
         duration = (result.attempt.submitted_at - result.attempt.started_at).total_seconds()
         st.caption(f"⏱ {max(0, int(duration))} seconds")
     with right:
-        st.markdown("#### Per-topic breakdown")
+        st.markdown("## Per-topic breakdown")
         breakdown = quiz_service.topic_breakdown(result)
         for label, (correct, total) in breakdown.items():
             pct = correct / total * 100 if total else 0
             st.markdown(f"**{label}** — {correct}/{total}")
             components.progress_bar(pct, label=label)
 
-    st.markdown("#### Review")
+    st.markdown("## Review")
     answer_by_q = {a.question_id: a for a in result.answers}
     for i, q in enumerate(result.questions, start=1):
         ans = answer_by_q.get(q.id)

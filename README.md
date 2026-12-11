@@ -229,6 +229,45 @@ API key in your environment."
   not valid PDFs (magic bytes, not just the extension).
 - AI usage is rate-limited per user (20 calls / 10 min and 100 / day, PRD §13.10).
 
+## Accessibility
+
+The visual layer lives in one shared stylesheet (`app/ui/styles.py`, injected once by
+`app/main.py`); theme colours are in `.streamlit/config.toml`. What was done:
+
+- **Colour contrast (WCAG AA):** every text/background pair was measured. Key ratios:
+  body text `#0F172A` on cards/app background **17.85:1 / 16.68:1**; muted text `#475569`
+  **7.58:1 / 7.08:1**; white on primary buttons `#4F46E5` **6.29:1**; status badges
+  **8.15–9.27:1**; interactive borders `#64748B` **4.76:1** (≥ 3:1 for UI). The login
+  hero gradient was darkened (`#4338CA → #0F766E`) so white text stays ≥ **5.47:1 at
+  every point** of the gradient. The "Parho" wordmark bug (light grey on white under a
+  dark OS colour scheme, **1.23:1**) was fixed with a fixed dark ink token — now
+  **17.85:1** in both colour schemes.
+- **Focus:** every interactive element (buttons, links, inputs, tabs, sidebar items) shows
+  a **3px solid `#0F172A` outline** on keyboard focus (16.68:1 against the page
+  surfaces). Verified with automated Tab traversal on the login page and dashboard —
+  0 focusables without a visible outline.
+- **Not colour alone:** the active sidebar page uses tint + bold weight + a left bar
+  (and `aria-current="page"`); status badges always carry a text label; validation
+  messages pair an ⚠ icon with red text; selected tabs use weight + underline.
+- **Motion:** all CSS animations/transitions are declared inside
+  `@media (prefers-reduced-motion: no-preference)` plus a `prefers-reduced-motion: reduce`
+  kill switch — with reduced motion enabled the app is fully static (verified:
+  `animation-name: none`, 0 running animations). Entrances are 300–380 ms, one-shot;
+  no auto-loops or flashing.
+- **Text size:** Settings → *Text size* (Normal / Large / Extra large) scales the root
+  font between 16/18/20 px via a CSS variable. It is stored in `st.session_state` only —
+  **session-scoped, not saved to your account** — because `user_settings` has no column
+  for it and adding one would be a schema migration. The Settings page says so.
+- **Structure:** one `<h1>` per page with no skipped heading levels in markup we control;
+  16 px base font, 1.5 line-height; buttons and nav items are ≥ 44 px tall; inputs are
+  16 px (no mobile zoom). Forms use Streamlit's real `<label>` elements.
+
+**Honest limits:** Streamlit owns most of the DOM and ARIA — we style what it emits but
+cannot add landmarks, rewrite its widget semantics, or fix ARIA gaps inside Streamlit's
+own components (dataframe grid, file uploader) with CSS alone. No automated Lighthouse/axe
+audit runs in CI; contrast ratios above were measured from the design tokens, and keyboard
+focus was verified manually in Chromium.
+
 ## Testing status
 
 **All tests passing: `236 passed, 2 skipped (E2E), 6 deselected (live)` (7 Dec 2026) ·

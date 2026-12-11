@@ -67,7 +67,7 @@ def main() -> None:
         components.metric_card("Readiness", f"{readiness:.0f}%", "🎓")
 
     # ---- Quick actions (cards, PRD §11.3 B) ----
-    st.markdown("#### ⚡ Quick actions")
+    st.markdown("## ⚡ Quick actions")
     actions = [
         ("📄", "Upload PDF", "Add new study material", "2_Documents.py"),
         ("💬", "Ask a question", "Grounded answers with citations", "3_Chat.py"),
@@ -103,7 +103,7 @@ def main() -> None:
                 st.switch_page(f"pages/{page}")
 
     # ---- Recent activity (last 5) ----
-    st.markdown("#### 🕘 Recent activity")
+    st.markdown("## 🕘 Recent activity")
     attempts = quiz_service.history(user_id)
     if not attempts:
         st.caption("No activity yet — upload a PDF and start asking questions!")

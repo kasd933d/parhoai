@@ -11,7 +11,7 @@ import streamlit as st
 from app.core.config import get_settings
 from app.core.types import LANGUAGE_LABELS
 from app.services import auth_service, document_service, quiz_service, rate_limit_service
-from app.ui import components, state
+from app.ui import components, state, styles
 
 st.set_page_config(page_title="Settings — ParhoAI", page_icon="⚙️", layout="wide")
 
@@ -22,7 +22,7 @@ settings = get_settings()
 def main() -> None:
     """Render the Settings page."""
     components.brand_header("Settings")
-    st.markdown('<div class="ph-page-title">Settings</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="ph-page-title">Settings</h1>', unsafe_allow_html=True)
 
     _profile()
     st.divider()
@@ -35,13 +35,25 @@ def main() -> None:
 
 def _profile() -> None:
     """Read-only profile info."""
-    st.markdown("#### 👤 Profile")
+    st.markdown("## 👤 Profile")
     st.text_input("Email", value=state.get_user_email(), disabled=True, key="profile_email")
 
 
 def _preferences() -> None:
     """Theme, default language, default quiz difficulty (PRD §8.8)."""
-    st.markdown("#### 🎨 Preferences")
+    st.markdown("## 🎨 Preferences")
+
+    # Text size (Normal / Large / Extra large) scales --ph-text-scale in CSS.
+    # Kept in st.session_state on purpose: user_settings has no column for it,
+    # so persisting would require a schema migration.
+    st.radio(
+        "Text size",
+        options=list(styles.TEXT_SIZE_SCALES),
+        key="ph_text_size",
+        horizontal=True,
+    )
+    st.caption("Text size applies to this browser session only — it is not saved to your account.")
+
     current = auth_service.get_preferences(user_id)
     theme = current.theme if current else "system"
     language = current.default_language if current else "simple_english"
@@ -80,7 +92,7 @@ def _preferences() -> None:
 
 def _data_section() -> None:
     """Usage counts + destructive data controls (with confirmations)."""
-    st.markdown("#### 📊 Data & usage")
+    st.markdown("## 📊 Data & usage")
 
     quota = rate_limit_service.remaining_quota(user_id)
     doc_count = document_service.count_documents(user_id)
@@ -97,7 +109,7 @@ def _data_section() -> None:
         f"**{quota['per_day']}** today."
     )
 
-    st.markdown("#### 🗑 Danger zone")
+    st.markdown("## 🗑 Danger zone")
     if st.button("Delete all my documents", key="del_docs"):
         st.session_state["confirm_del_docs"] = True
     if st.session_state.get("confirm_del_docs"):
@@ -134,7 +146,7 @@ def _data_section() -> None:
 
 def _about() -> None:
     """About box: version, provider/model (read-only, set by env — §8.8)."""
-    st.markdown("#### ℹ️ About")
+    st.markdown("## ℹ️ About")
     from app import __version__
 
     st.markdown(
