@@ -15,6 +15,7 @@ headless = true
 maxUploadSize = 10          # MB — mirrors MAX_UPLOAD_MB (PRD FR-DOC-2)
 enableXsrfProtection = true
 enableCORS = false
+enableStaticServing = true  # serves app/static/ at /app/static/ (photos, see docs/CREDITS.md)
 
 [browser]
 gatherUsageStats = false

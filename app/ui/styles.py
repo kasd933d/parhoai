@@ -288,6 +288,21 @@ code, pre { font-family: var(--ph-mono); }
   height: clamp(70px, 9vw, 130px);
   top: clamp(1rem, 5vw, 3.5rem);
   right: clamp(.5rem, 3vw, 3rem);
+  /* Photo circle: clip the image to the ring, full strength (the ring keeps
+     its pre-photo 55% weight via border-color instead of opacity). */
+  box-sizing: border-box;
+  overflow: hidden;
+  opacity: 1;
+  border-color: rgba(198, 255, 61, .55);
+}
+/* Specificity: beat Streamlit's `.st-emotion-cache-* img { object-fit:
+   scale-down }` (0,1,1) — these need (0,2,0) or the photos letterbox. */
+.ph-hero .ph-hero-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;      /* fills the circle, no distortion, no layout shift */
+  border-radius: 50%;
 }
 .ph-blob-2 {
   width: 14px;
@@ -407,6 +422,17 @@ code, pre { font-family: var(--ph-mono); }
   line-height: 1.55;
   color: var(--ph-text-muted);
 }
+/* Decorative photo thumbnail (Pexels, docs/CREDITS.md) — 64px circle above
+   the number; alt="" so screen readers skip it. Fixed size = no layout shift. */
+.ph-feature .ph-feature-thumb {
+  display: block;
+  box-sizing: border-box;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--ph-border);
+}
 
 /* Keyword marquee — pause on hover/focus, static duplicate under reduce */
 .ph-marquee-window {
@@ -483,8 +509,35 @@ code, pre { font-family: var(--ph-mono); }
   background: var(--ph-lime);     /* decorative bullet; text carries meaning */
 }
 
-/* Closing CTA */
-.ph-cta { text-align: center; }
+/* Closing CTA — wide photo band under a measured dark scrim (docs/CREDITS.md) */
+.ph-cta {
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.ph-cta .ph-cta-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+}
+/* Dark overlay so HUD / h2 / sub stay >= 4.5:1 over the brightest pixel
+   (worst case = white photo at 10% showing: 5.8:1 muted, 16:1 white). */
+.ph-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .90), rgba(0, 0, 0, .84));
+}
+.ph-cta > *:not(.ph-cta-bg) {
+  position: relative;
+  z-index: 2;
+}
 .ph-cta h2 {
   font-size: clamp(1.9rem, 5vw, 3.75rem);
   line-height: 1.02;
@@ -1058,8 +1111,19 @@ section[data-testid="stSidebar"] {
 .ph-hist-score { color: var(--ph-lime); font-weight: 800; }
 
 @media (max-width: 700px) {
-  /* Decorative shapes would collide with HUD labels on small screens */
-  .ph-blob { display: none; }
+  /* Decorative shapes would collide with HUD labels on small screens.
+     The hero photo circle stays: it drops into normal flow, shrunk to 88px,
+     right-aligned below the headline — never overlapping text or the form. */
+  .ph-blob-2, .ph-blob-3 { display: none; }
+  .ph-blob-1 {
+    position: static;
+    display: block;
+    box-sizing: border-box;
+    width: 88px;
+    height: 88px;
+    margin: 0 0 var(--sp-3) auto;
+    opacity: 1;
+  }
   .ph-section-head { flex-direction: column; align-items: flex-start; gap: .35rem; }
 }
 @media (max-width: 640px) {

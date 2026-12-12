@@ -80,6 +80,14 @@ _FEATURES: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
+# Decorative photo thumbnails for the feature cards (Pexels, docs/CREDITS.md).
+_FEATURE_IMAGES: dict[str, str] = {
+    "01": "feat-01-grounds.webp",
+    "02": "feat-02-language.webp",
+    "03": "feat-03-summaries.webp",
+    "04": "feat-04-quiz.webp",
+}
+
 
 def _field_error(message: str) -> None:
     """Inline field error with an icon so it is not colour-only (NFR-5)."""
@@ -175,18 +183,23 @@ def _render_hero() -> None:
     st.markdown(
         f"""
         <div class="ph-hero ph-reveal" data-stagger="0">
-          <span class="ph-blob ph-blob-1" aria-hidden="true"></span>
-          <span class="ph-blob ph-blob-2" aria-hidden="true"></span>
-          <span class="ph-blob ph-blob-3" aria-hidden="true"></span>
           {components.wordmark()}
           <p class="ph-hud" style="margin-top:1.25rem;">
             STUDY ASSISTANT / PDF / EN · SIMPLE EN · RO-UR
           </p>
           <h1>Upload.<br>Understand.<br>Test.<br>Pass.</h1>
+          <span class="ph-blob ph-blob-1">
+            <img class="ph-hero-photo"
+                 src="/app/static/hero-bionic-hand.webp"
+                 alt="A close-up of a bionic prosthetic hand waving in front of a blue-lit screen."
+                 width="800" height="800" decoding="async">
+          </span>
           <p class="ph-hero-sub">ParhoAI turns your own PDFs into a personal tutor —
           grounded answers with page numbers, summaries, quizzes and Roman Urdu
           explanations.</p>
           <p class="ph-hud ph-hud--lime">ACCESSIBLE BY DESIGN</p>
+          <span class="ph-blob ph-blob-2" aria-hidden="true"></span>
+          <span class="ph-blob ph-blob-3" aria-hidden="true"></span>
         </div>
         """,
         unsafe_allow_html=True,
@@ -269,6 +282,10 @@ def _render_features() -> None:
     blocks = "".join(
         f"""
         <article class="ph-feature">
+          <img class="ph-feature-thumb"
+               src="/app/static/{_FEATURE_IMAGES[number]}"
+               alt="" aria-hidden="true"
+               width="240" height="240" loading="lazy" decoding="async">
           <span class="ph-feature-num">{number}</span>
           <h3 class="ph-feature-title">{html.escape(title)}</h3>
           <p>{html.escape(body)}</p>
@@ -322,10 +339,16 @@ def _render_cta() -> None:
     st.markdown(
         """
         <section class="ph-section ph-cta ph-reveal" data-stagger="4">
-          <p class="ph-hud">READY WHEN YOU ARE</p>
-          <h2>Upload your first PDF</h2>
-          <p class="ph-cta-sub">Create an account and turn one document into grounded
-          answers, summaries and quizzes.</p>
+          <img class="ph-cta-bg"
+               src="/app/static/cta-reading.webp"
+               alt="" aria-hidden="true"
+               width="1200" height="480" loading="lazy" decoding="async">
+          <div class="ph-cta-body">
+            <p class="ph-hud">READY WHEN YOU ARE</p>
+            <h2>Upload your first PDF</h2>
+            <p class="ph-cta-sub">Create an account and turn one document into grounded
+            answers, summaries and quizzes.</p>
+          </div>
         </section>
         """,
         unsafe_allow_html=True,
@@ -348,6 +371,10 @@ def _render_footer() -> None:
           <p class="ph-footer-note">Accessibility: WCAG 2.2 AA contrast · keyboard
           navigation · visible focus · reduced motion · scalable text</p>
           <p class="ph-footer-note">Built for Hack4Service: AccessHack</p>
+          <p class="ph-footer-note">
+            <a href="https://github.com/kasd933d/parhoai/blob/main/docs/CREDITS.md"
+               target="_blank" rel="noopener noreferrer">Photo credits</a>
+          </p>
         </footer>
         """,
         unsafe_allow_html=True,

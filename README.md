@@ -405,3 +405,10 @@ comes from commands actually run in this repository.
 
 MIT proposed (hackathon default) — **final licence choice is the owner's (PRD open item
 V12)**. A `LICENSE` file will be added once decided.
+
+## Photo credits
+
+Landing-page photography comes from [Pexels](https://www.pexels.com/) under the
+[Pexels License](https://www.pexels.com/license/) — by Yaroslav Shuraev, Lum3n,
+Katerina Holmes, Sam Lion and Karolina Grabowska (KABOOMPICS). Per-image credits and
+licences: [`docs/CREDITS.md`](docs/CREDITS.md) (also linked from the landing footer).
