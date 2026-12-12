@@ -6,6 +6,8 @@ Messages: source chips with expandable snippets, inline explain buttons.
 
 from __future__ import annotations
 
+import html
+
 import streamlit as st
 
 from app.core.errors import ParhoError
@@ -19,9 +21,12 @@ user_id = state.require_login()
 
 
 def _style_controls() -> Style:
-    """Language segmented control + step/examples toggles (FR-CHAT-6)."""
-    col1, col2, col3, col4 = st.columns([2, 1, 1, 1])
-    language = col1.segmented_control(
+    """Language segmented control + step/examples toggles (FR-CHAT-6).
+
+    The language chips get a full-width row of their own: the three labels
+    need ~360px but a shared column only provides ~316px, which clipped them.
+    """
+    language = st.segmented_control(
         "Language",
         options=list(LANGUAGE_LABELS.keys()),
         format_func=lambda k: LANGUAGE_LABELS[k],
@@ -30,13 +35,14 @@ def _style_controls() -> Style:
     )
     if language:
         st.session_state["chat_language"] = language
-    steps = col2.toggle(
+    col1, col2, col3 = st.columns([2, 1, 1])
+    steps = col1.toggle(
         "Step by step", key="chat_steps", value=st.session_state.get("chat_steps", False)
     )
-    examples = col3.toggle(
+    examples = col2.toggle(
         "With examples", key="chat_examples", value=st.session_state.get("chat_examples", False)
     )
-    if col4.button("🗑 Clear chat", key="clear_chat"):
+    if col3.button("Clear chat", key="clear_chat"):
         st.session_state["confirm_clear"] = True
 
     return Style(
@@ -52,7 +58,7 @@ def _render_message(turn) -> None:  # type: ignore[no-untyped-def]
     with st.chat_message("user" if is_user else "assistant"):
         st.markdown(turn.content)
         if not is_user and turn.sources:
-            with st.expander("📖 Sources"):
+            with st.expander("Sources"):
                 for src in turn.sources:
                     page = src.get("page", "?")
                     snippet = str(src.get("snippet", ""))[:300]
@@ -62,9 +68,9 @@ def _render_message(turn) -> None:  # type: ignore[no-untyped-def]
 def _empty_state(document_id) -> None:  # type: ignore[no-untyped-def]
     """Suggested questions from topics, static fallback (PRD §11.3 D)."""
     st.markdown(
-        """
+        f"""
         <div class="ph-empty">
-          <div class="ph-empty-icon">💬</div>
+          <div class="ph-empty-icon" aria-hidden="true">{components.icon("chat", size=34)}</div>
           <h2>Ask anything about your document</h2>
           <p>ParhoAI answers only from your PDF and cites the page numbers it used.</p>
         </div>
@@ -94,7 +100,7 @@ def main() -> None:
             message="Upload a PDF or choose one from My Documents first.",
             action_label="Go to My Documents",
             action_page="2_Documents.py",
-            icon="💬",
+            icon_name="chat",
         )
         return
 
@@ -110,7 +116,8 @@ def main() -> None:
     st.markdown(
         f'<div class="ph-card" style="display:flex;justify-content:space-between;'
         f'align-items:center;gap:8px;flex-wrap:wrap;">'
-        f"<strong>📄 {document.filename}</strong>"
+        f"<strong>{components.icon('doc', size=16)} "
+        f"{html.escape(document.filename)}</strong>"
         f"{components.status_badge(document.status)}</div>",
         unsafe_allow_html=True,
     )

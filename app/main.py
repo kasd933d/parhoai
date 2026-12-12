@@ -20,7 +20,7 @@ if _REPO_ROOT not in sys.path:
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.logging import get_logger, setup_logging  # noqa: E402
-from app.ui.styles import STYLES_CSS, text_size_css  # noqa: E402
+from app.ui.styles import STYLES_CSS, motion_css, text_size_css  # noqa: E402
 
 setup_logging()
 log = get_logger(__name__)
@@ -39,15 +39,21 @@ def _inject_styles() -> None:
     """Inject the shared design system once per run (PRD §11.1, SEC-8: static CSS only).
 
     The CSS lives in ``app/ui/styles.py`` — the single source for every page.
-    ``text_size_css`` appends the Text size override (Settings → st.session_state).
+    ``text_size_css`` appends the Text size override and ``motion_css`` the
+    Motion override (Settings → st.session_state); both are appended last so
+    they win the cascade.
     """
     scale = st.session_state.get("ph_text_size", "Normal")
-    st.markdown(f"<style>{STYLES_CSS}{text_size_css(scale)}</style>", unsafe_allow_html=True)
+    motion = st.session_state.get("ph_motion")
+    st.markdown(
+        f"<style>{STYLES_CSS}{text_size_css(scale)}{motion_css(motion)}</style>",
+        unsafe_allow_html=True,
+    )
 
 
 def _show_setup_error(message: str) -> None:
     """Owner-facing configuration error page — never leaks secret values (SEC-2)."""
-    st.title("⚙️ Setup required")
+    st.title("Setup required")
     st.error(message)
     st.info(
         "Copy `.env.example` to `.env` and fill in the required values, or set them in "
@@ -71,13 +77,13 @@ def main() -> None:
     cookies.begin_run()  # entry script re-runs every rerun → per-run cookie reset
     cookies.apply_pending()  # cookie work queued by the previous login/logout run
     pages = [
-        st.Page(str(PAGES_DIR / "1_Dashboard.py"), title="Dashboard", icon="🏠", default=True),
-        st.Page(str(PAGES_DIR / "2_Documents.py"), title="My Documents", icon="📄"),
-        st.Page(str(PAGES_DIR / "3_Chat.py"), title="Chat", icon="💬"),
-        st.Page(str(PAGES_DIR / "4_Summaries.py"), title="Summaries", icon="📝"),
-        st.Page(str(PAGES_DIR / "5_Quizzes.py"), title="Quizzes", icon="❓"),
-        st.Page(str(PAGES_DIR / "6_Study_Mode.py"), title="Study Mode", icon="🎓"),
-        st.Page(str(PAGES_DIR / "7_Settings.py"), title="Settings", icon="⚙️"),
+        st.Page(str(PAGES_DIR / "1_Dashboard.py"), title="Dashboard", default=True),
+        st.Page(str(PAGES_DIR / "2_Documents.py"), title="My Documents"),
+        st.Page(str(PAGES_DIR / "3_Chat.py"), title="Chat"),
+        st.Page(str(PAGES_DIR / "4_Summaries.py"), title="Summaries"),
+        st.Page(str(PAGES_DIR / "5_Quizzes.py"), title="Quizzes"),
+        st.Page(str(PAGES_DIR / "6_Study_Mode.py"), title="Study Mode"),
+        st.Page(str(PAGES_DIR / "7_Settings.py"), title="Settings"),
     ]
     # Built (not run) before the gate so Streamlit's auto page menu is replaced
     # even for logged-out visitors — no app pages leak into the landing sidebar.

@@ -21,7 +21,7 @@ settings = get_settings()
 
 def main() -> None:
     """Render the Settings page."""
-    components.brand_header("Settings")
+    components.brand_header("Account and preferences")
     st.markdown('<h1 class="ph-page-title">Settings</h1>', unsafe_allow_html=True)
 
     _profile()
@@ -35,13 +35,13 @@ def main() -> None:
 
 def _profile() -> None:
     """Read-only profile info."""
-    st.markdown("## 👤 Profile")
+    st.markdown("## Profile")
     st.text_input("Email", value=state.get_user_email(), disabled=True, key="profile_email")
 
 
 def _preferences() -> None:
     """Theme, default language, default quiz difficulty (PRD §8.8)."""
-    st.markdown("## 🎨 Preferences")
+    st.markdown("## Preferences")
 
     # Text size (Normal / Large / Extra large) scales --ph-text-scale in CSS.
     # Kept in st.session_state on purpose: user_settings has no column for it,
@@ -53,6 +53,19 @@ def _preferences() -> None:
         horizontal=True,
     )
     st.caption("Text size applies to this browser session only — it is not saved to your account.")
+
+    # Motion (Full / Reduced) appends a kill switch after the stylesheet —
+    # session-only for the same reason as Text size (no schema migration).
+    st.radio(
+        "Motion",
+        options=list(styles.MOTION_CHOICES),
+        key="ph_motion",
+        horizontal=True,
+    )
+    st.caption(
+        "Reduced motion switches every animation off for this browser session. "
+        "Your system's reduced-motion preference is always respected either way."
+    )
 
     current = auth_service.get_preferences(user_id)
     theme = current.theme if current else "system"
@@ -92,7 +105,7 @@ def _preferences() -> None:
 
 def _data_section() -> None:
     """Usage counts + destructive data controls (with confirmations)."""
-    st.markdown("## 📊 Data & usage")
+    st.markdown("## Data & usage")
 
     quota = rate_limit_service.remaining_quota(user_id)
     doc_count = document_service.count_documents(user_id)
@@ -109,7 +122,7 @@ def _data_section() -> None:
         f"**{quota['per_day']}** today."
     )
 
-    st.markdown("## 🗑 Danger zone")
+    st.markdown("## Danger zone")
     if st.button("Delete all my documents", key="del_docs"):
         st.session_state["confirm_del_docs"] = True
     if st.session_state.get("confirm_del_docs"):
@@ -125,7 +138,7 @@ def _data_section() -> None:
             st.session_state.pop("confirm_del_docs", None)
             st.rerun()
 
-    if st.button("❌ Delete account", key="del_account"):
+    if st.button("Delete account", key="del_account"):
         st.session_state["confirm_del_account"] = True
     if st.session_state.get("confirm_del_account"):
         st.error("This deletes your account and ALL data permanently. This cannot be undone.")
@@ -146,7 +159,7 @@ def _data_section() -> None:
 
 def _about() -> None:
     """About box: version, provider/model (read-only, set by env — §8.8)."""
-    st.markdown("## ℹ️ About")
+    st.markdown("## About")
     from app import __version__
 
     st.markdown(

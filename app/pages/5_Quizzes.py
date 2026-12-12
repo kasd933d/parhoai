@@ -30,7 +30,7 @@ def main() -> None:
     components.brand_header("Quiz Generator")
     st.markdown('<h1 class="ph-page-title">Quizzes</h1>', unsafe_allow_html=True)
 
-    tab_attempt, tab_history = st.tabs(["🎯 Take a quiz", "📜 History"])
+    tab_attempt, tab_history = st.tabs(["Take a quiz", "History"])
 
     with tab_attempt:
         _attempt_tab()
@@ -47,7 +47,7 @@ def _attempt_tab() -> None:
             message="Choose a document to be quizzed on.",
             action_label="Go to My Documents",
             action_page="2_Documents.py",
-            icon="❓",
+            icon_name="quiz",
         )
         return
 
@@ -58,7 +58,7 @@ def _attempt_tab() -> None:
 
     # ---- Setup card ----
     st.markdown(
-        '<div class="ph-card"><h2 style="margin-top:0;">⚙️ Quiz setup</h2></div>',
+        '<div class="ph-card"><h2 style="margin-top:0;">Quiz setup</h2></div>',
         unsafe_allow_html=True,
     )
     c1, c2, c3, c4 = st.columns([1, 1, 1, 1])
@@ -88,7 +88,7 @@ def _attempt_tab() -> None:
     topic_name = c4.selectbox("Focus", list(topic_options.keys()), key="quiz_topic")
     topic_id = topic_options[topic_name]
 
-    if st.button("🎲 Generate quiz", type="primary", key="gen_quiz"):
+    if st.button("Generate quiz", type="primary", key="gen_quiz"):
         style = Style(language=language_key)  # type: ignore[arg-type]
         try:
             with st.spinner(f"Writing {n} questions from your document…"):
@@ -164,7 +164,7 @@ def _render_attempt() -> None:
             answers[str(q.id)] = choice
 
     c1, c2 = st.columns([1, 1])
-    if c2.button("✅ Submit quiz", type="primary", key="submit_quiz"):
+    if c2.button("Submit quiz", type="primary", key="submit_quiz"):
         unanswered = [q for q in questions if answers.get(str(q.id)) is None]
         if unanswered and not st.session_state.get("submit_confirmed"):
             st.warning(
@@ -182,7 +182,7 @@ def _render_attempt() -> None:
             st.rerun()
         except ParhoError as exc:
             st.error(exc.user_message)
-    if c1.button("↩️ Discard quiz", key="discard_quiz"):
+    if c1.button("Discard quiz", key="discard_quiz"):
         for key in (
             "active_quiz_id",
             "quiz_answers",
@@ -210,7 +210,7 @@ def _render_results(attempt_id: uuid.UUID) -> None:
             f"**Score: {result.score} / {result.total}**",
         )
         duration = (result.attempt.submitted_at - result.attempt.started_at).total_seconds()
-        st.caption(f"⏱ {max(0, int(duration))} seconds")
+        st.caption(f"{max(0, int(duration))} seconds")
     with right:
         st.markdown("## Per-topic breakdown")
         breakdown = quiz_service.topic_breakdown(result)
@@ -224,13 +224,14 @@ def _render_results(attempt_id: uuid.UUID) -> None:
     for i, q in enumerate(result.questions, start=1):
         ans = answer_by_q.get(q.id)
         correct = ans is not None and ans.is_correct
-        icon = "✅" if correct else "❌"
-        with st.expander(f"{icon} {i}. {q.question}"):
+        # Text prefix (not colour alone) marks the outcome of each question.
+        verdict = "Correct" if correct else "Incorrect"
+        with st.expander(f"{verdict} — {i}. {q.question}"):
             selected = ans.selected_index if ans else None
             for idx, opt in enumerate(q.options):
                 marker = ""
                 if idx == q.correct_index:
-                    marker = " ✓"
+                    marker = " ✓ (correct)"
                 elif selected == idx:
                     marker = " ← your answer"
                 st.write(f"{chr(65 + idx)}. {opt}{marker}")
@@ -239,13 +240,13 @@ def _render_results(attempt_id: uuid.UUID) -> None:
                 st.caption("Sources: " + ", ".join(f"p. {p}" for p in q.pages))
 
     c1, c2, c3 = st.columns(3)
-    if c1.button("🔁 Retake", key="retake"):
+    if c1.button("Retake", key="retake"):
         st.session_state["active_quiz_id"] = str(result.attempt.quiz_id)
         st.session_state["quiz_answers"] = {}
         st.session_state["quiz_started_at"] = datetime.now(UTC).isoformat()
         st.session_state.pop("submitted_attempt_id", None)
         st.rerun()
-    if c2.button("🆕 New quiz", key="new_quiz"):
+    if c2.button("New quiz", key="new_quiz"):
         for key in (
             "active_quiz_id",
             "quiz_answers",
@@ -255,7 +256,7 @@ def _render_results(attempt_id: uuid.UUID) -> None:
         ):
             st.session_state.pop(key, None)
         st.rerun()
-    if c3.button("🎓 Study weak topics", key="study_weak"):
+    if c3.button("Study weak topics", key="study_weak"):
         st.session_state["pending_page"] = "6_Study_Mode.py"
         st.switch_page("pages/6_Study_Mode.py")
 
@@ -267,7 +268,7 @@ def _history_tab() -> None:
         components.empty_state(
             title="No attempts yet",
             message="Generate a quiz and answer it — your scores will appear here.",
-            icon="📜",
+            icon_name="clock",
         )
         return
 

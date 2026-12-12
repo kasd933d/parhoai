@@ -6,6 +6,8 @@ document cards with status badges, Open/Delete actions, inline §17 errors.
 
 from __future__ import annotations
 
+import html
+
 import streamlit as st
 
 from app.core.errors import DuplicateDocumentError, ParhoError
@@ -26,7 +28,7 @@ def _upload_panel() -> None:
     st.markdown(
         f"""
         <div class="ph-card">
-          <h2 style="margin-top:0;">⬆️ Upload a PDF</h2>
+          <h2 style="margin-top:0;">Upload a PDF</h2>
           <p class="ph-subtitle">PDF, up to {settings.max_upload_mb} MB, up to
           {settings.max_pages} pages, text-based only (scanned PDFs are rejected for now).</p>
         </div>
@@ -40,7 +42,7 @@ def _upload_panel() -> None:
         label_visibility="collapsed",
     )
     st.caption(
-        "🔒 Privacy: your document text is processed by an AI provider to answer "
+        "Privacy: your document text is processed by an AI provider to answer "
         "your questions. The original file is not stored after indexing."
     )
 
@@ -58,7 +60,7 @@ def _upload_panel() -> None:
                     st.write(f"**{stage}** — {detail}")
 
                 document = document_service.ingest_pdf(user_id, name, data, progress_cb=progress)
-                status.update(label=f"✅ {document.filename} is ready!", state="complete")
+                status.update(label=f"{document.filename} is ready!", state="complete")
             components.toast_success("Document indexed and ready.")
             st.session_state["pending_open_doc"] = str(document.id)
             st.rerun()
@@ -94,7 +96,7 @@ def _document_card(doc) -> None:  # type: ignore[no-untyped-def]
           <div class="ph-subtitle" style="font-size:.85rem;margin-top:4px;">
             {pages} · {created} {f"· {doc.char_count:,} chars" if doc.char_count else ""}
           </div>
-          {f'<div style="color:#DC2626;font-size:.85rem;margin-top:6px;">⚠ {doc.error_message}</div>' if doc.status == "failed" and doc.error_message else ""}
+          {f'<div class="ph-field-error">{components.icon("warn", size=15)}<span>{html.escape(doc.error_message)}</span></div>' if doc.status == "failed" and doc.error_message else ""}
           {('<span class="ph-badge ph-badge-info">Active</span>' if active else "")}
         </div>
         """,
@@ -112,7 +114,7 @@ def _document_card(doc) -> None:  # type: ignore[no-untyped-def]
     ):
         state.set_active_document(doc.id)
         st.rerun()
-    if col3.button("🗑 Delete", key=f"del_{doc.id}", use_container_width=True):
+    if col3.button("Delete", key=f"del_{doc.id}", use_container_width=True):
         st.session_state["confirm_delete"] = str(doc.id)
         st.rerun()
 
@@ -137,7 +139,7 @@ def _document_card(doc) -> None:  # type: ignore[no-untyped-def]
 
 def main() -> None:
     """Render the Documents page."""
-    components.brand_header("My Documents")
+    components.brand_header("PDF library")
     st.markdown('<h1 class="ph-page-title">My Documents</h1>', unsafe_allow_html=True)
     st.markdown(
         '<p class="ph-subtitle">Upload PDFs and manage your study material.</p>',
@@ -152,7 +154,7 @@ def main() -> None:
         components.empty_state(
             title="No documents yet",
             message="Upload your first PDF above to start studying with ParhoAI.",
-            icon="📚",
+            icon_name="doc",
         )
         return
 

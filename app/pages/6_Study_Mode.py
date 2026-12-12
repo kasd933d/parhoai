@@ -24,7 +24,7 @@ user_id = state.require_login()
 
 def main() -> None:
     """Render Study Mode."""
-    components.brand_header("Study Mode")
+    components.brand_header("Topics and readiness")
     st.markdown('<h1 class="ph-page-title">Study Mode</h1>', unsafe_allow_html=True)
 
     document_id = state.get_active_document_id()
@@ -34,7 +34,7 @@ def main() -> None:
             message="Choose a document to see its topics and progress.",
             action_label="Go to My Documents",
             action_page="2_Documents.py",
-            icon="🎓",
+            icon_name="cap",
         )
         return
 
@@ -58,7 +58,7 @@ def main() -> None:
                 f'<div class="ph-subtitle">{nt.pages_label} · {nt.status}</div></div>',
                 unsafe_allow_html=True,
             )
-            if st.button("▶️ Start", key="start_next", type="primary"):
+            if st.button("Start", key="start_next", type="primary"):
                 st.session_state["study_focus_topic"] = str(nt.topic.id)
                 st.rerun()
         else:
@@ -126,7 +126,7 @@ def _render_study_action(document_id) -> None:  # type: ignore[no-untyped-def]
 
     st.divider()
     st.markdown(f"### {topic.name}")
-    if st.button("✖ Close", key="study_close"):
+    if st.button("Close", key="study_close"):
         st.session_state.pop("study_action", None)
         st.rerun()
 

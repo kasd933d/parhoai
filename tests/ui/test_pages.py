@@ -412,7 +412,7 @@ def test_documents_page_lists_ready_document(authed: AppTest) -> None:
     labels = [b.label for b in test.button]
     assert "Open" in labels
     assert "Set active" in labels
-    assert "🗑 Delete" in labels
+    assert "Delete" in labels
 
 
 def test_documents_page_set_active_selects_document(authed: AppTest) -> None:
@@ -444,7 +444,7 @@ def test_chat_page_serves_static_suggestions_without_ai(authed: AppTest) -> None
     assert "Ask anything about your document" in text
     labels = [b.label for b in test.button]
     assert "Summarize this document" in labels
-    assert "🗑 Clear chat" in labels
+    assert "Clear chat" in labels
 
 
 def test_chat_failed_ask_shows_error_without_empty_bubble(
@@ -562,8 +562,8 @@ def test_summaries_page_offers_generation_controls(authed: AppTest) -> None:
     doc_id = _ready_document(uuid.UUID(str(authed.session_state["user_id"])))
     test = _run_page("4_Summaries.py", authed, doc_id)
     labels = [b.label for b in test.button]
-    assert "✨ Generate" in labels
-    assert "🔁 Regenerate (bypass cache)" in labels
+    assert "Generate" in labels
+    assert "Regenerate (bypass cache)" in labels
     assert "Pick a mode" in _text(test)
     keys = {s.key for s in test.selectbox}
     assert {"sum_mode", "sum_length", "sum_lang"} <= keys
@@ -580,7 +580,7 @@ def test_quizzes_page_offers_topic_focus(authed: AppTest) -> None:
     assert "No attempts yet" in text
     focus = next(s for s in test.selectbox if s.key == "quiz_topic")
     assert "Photosynthesis" in focus.options
-    assert "🎲 Generate quiz" in [b.label for b in test.button]
+    assert "Generate quiz" in [b.label for b in test.button]
 
 
 def test_quiz_history_renders_mobile_card_list(authed: AppTest) -> None:
@@ -683,7 +683,7 @@ def test_study_mode_renders_readiness_and_topics(authed: AppTest) -> None:
     assert "Suggested next topic" in text
     assert "Photosynthesis" in text
     labels = [b.label for b in test.button]
-    assert "▶️ Start" in labels
+    assert "Start" in labels
     assert "Explain" in labels
     assert "Revision Q&A" in labels
     assert "Practice quiz" in labels

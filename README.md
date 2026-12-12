@@ -232,35 +232,44 @@ API key in your environment."
 ## Accessibility
 
 The visual layer lives in one shared stylesheet (`app/ui/styles.py`, injected once by
-`app/main.py`); theme colours are in `.streamlit/config.toml`. What was done:
+`app/main.py`); theme colours are in `.streamlit/config.toml`. The current identity is the
+dark "digital agency" look — pure-black canvas, acid-lime accent, huge uppercase display
+headlines, small monospace labels. What was done:
 
-- **Colour contrast (WCAG AA):** every text/background pair was measured. Key ratios:
-  body text `#0F172A` on cards/app background **17.85:1 / 16.68:1**; muted text `#475569`
-  **7.58:1 / 7.08:1**; white on primary buttons `#4F46E5` **6.29:1**; status badges
-  **8.15–9.27:1**; interactive borders `#64748B` **4.76:1** (≥ 3:1 for UI). The login
-  hero gradient was darkened (`#4338CA → #0F766E`) so white text stays ≥ **5.47:1 at
-  every point** of the gradient. The "Parho" wordmark bug (light grey on white under a
-  dark OS colour scheme, **1.23:1**) was fixed with a fixed dark ink token — now
-  **17.85:1** in both colour schemes.
-- **Focus:** every interactive element (buttons, links, inputs, tabs, sidebar items) shows
-  a **3px solid `#0F172A` outline** on keyboard focus (16.68:1 against the page
-  surfaces). Verified with automated Tab traversal on the login page and dashboard —
-  0 focusables without a visible outline.
-- **Not colour alone:** the active sidebar page uses tint + bold weight + a left bar
-  (and `aria-current="page"`); status badges always carry a text label; validation
-  messages pair an ⚠ icon with red text; selected tabs use weight + underline.
-- **Motion:** all CSS animations/transitions are declared inside
+- **Colour contrast (WCAG AA):** every text/background pair was measured against the
+  surface it appears on. Key ratios: body text `#F5F5F5` on black / `#0A0A0A` / cards
+  `#111111` — **19.26 / 18.16 / 17.32:1**; muted text `#A3A3A3` — **8.32 / 7.85 / 7.48:1**;
+  accent lime `#C6FF3D` on black **17.77:1** (black text on lime buttons: **17.77:1**);
+  interactive borders `#6B6B6B` — **3.94:1** (≥ 3:1 required for UI); status ink on its
+  dark tint: success **9.87:1**, warning **10.19:1**, danger **6.47:1**, info **9.69:1**.
+  The decorative card outline `#2A2A2A` (1.46:1) never carries meaning by itself.
+- **Focus:** every interactive element (buttons, links, inputs, tabs, sidebar items, the
+  whole-card quick actions) shows a **3px solid `#C6FF3D` outline** on keyboard focus
+  (17.77:1 against every surface). Streamlit's built-in skip link is restyled as a
+  visible lime pill on focus.
+- **Not colour alone:** the active sidebar page uses a filled lime pill + black text +
+  bold weight + a left bar (and `aria-current="page"`); status badges always carry a
+  text label; validation messages pair a warning icon with danger-coloured text;
+  selected tabs use weight + underline; chat messages are labelled "You" / "ParhoAI" in
+  text; quiz review marks each question "Correct" / "Incorrect" in words.
+- **Motion:** all CSS animations/transitions live inside
   `@media (prefers-reduced-motion: no-preference)` plus a `prefers-reduced-motion: reduce`
   kill switch — with reduced motion enabled the app is fully static (verified:
-  `animation-name: none`, 0 running animations). Entrances are 300–380 ms, one-shot;
-  no auto-loops or flashing.
+  0 running animations). Settings → *Motion* adds an in-app "Reduced motion" switch
+  that does the same for the browser session. Entrances are one-shot; the keyword
+  marquee is the only loop, it pauses on hover **and** keyboard focus, and nothing
+  animates in chat answers, document text or inputs.
 - **Text size:** Settings → *Text size* (Normal / Large / Extra large) scales the root
   font between 16/18/20 px via a CSS variable. It is stored in `st.session_state` only —
   **session-scoped, not saved to your account** — because `user_settings` has no column
   for it and adding one would be a schema migration. The Settings page says so.
 - **Structure:** one `<h1>` per page with no skipped heading levels in markup we control;
-  16 px base font, 1.5 line-height; buttons and nav items are ≥ 44 px tall; inputs are
-  16 px (no mobile zoom). Forms use Streamlit's real `<label>` elements.
+  the landing page uses semantic `<section>`/`aria-labelledby` landmarks; decorative
+  shapes and the duplicate marquee track are `aria-hidden` (the same keywords also exist
+  once as plain text). 16 px base font, 1.5 line-height; buttons and nav items are
+  ≥ 44 px tall; inputs are 16 px (no mobile zoom). Forms use Streamlit's real
+  `<label>` elements. Interface icons are one inline SVG line set — no emoji in the
+  chrome, no icon font, no extra network requests.
 
 **Honest limits:** Streamlit owns most of the DOM and ARIA — we style what it emits but
 cannot add landmarks, rewrite its widget semantics, or fix ARIA gaps inside Streamlit's

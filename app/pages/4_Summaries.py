@@ -42,7 +42,7 @@ def main() -> None:
             message="Choose a document to summarize.",
             action_label="Go to My Documents",
             action_page="2_Documents.py",
-            icon="📝",
+            icon_name="summary",
         )
         return
 
@@ -62,11 +62,9 @@ def main() -> None:
     style = Style(language=lang_key)  # type: ignore[arg-type]
 
     gen, regen = st.columns([1, 1])
-    generate = gen.button(
-        "✨ Generate", type="primary", use_container_width=True, key="sum_generate"
-    )
+    generate = gen.button("Generate", type="primary", use_container_width=True, key="sum_generate")
     regenerate = regen.button(
-        "🔁 Regenerate (bypass cache)", use_container_width=True, key="sum_regen"
+        "Regenerate (bypass cache)", use_container_width=True, key="sum_regen"
     )
 
     if not (generate or regenerate):
@@ -85,7 +83,7 @@ def main() -> None:
                 user_id, document_id, mode, length, style, force=regenerate
             )
         if result.from_cache and not regenerate:
-            st.caption("⚡ Served from cache (same document, mode, length, language).")
+            st.caption("Served from cache (same document, mode, length, language).")
         st.session_state["summary_output"] = result.content
         st.session_state["summary_key"] = key
         _render_output(result.content, mode, regenerate=True)
@@ -113,11 +111,11 @@ def _render_output(content: str, mode: SummaryMode, regenerate: bool) -> None:
     st.markdown(content)
 
     col1, col2 = st.columns(2)
-    if col1.button("📋 Copy to clipboard", key="sum_copy", use_container_width=True):
+    if col1.button("Copy to clipboard", key="sum_copy", use_container_width=True):
         st.code(content, language=None)  # selectable fallback (Streamlit has no clipboard API)
         components.toast_success("Shown above — select and copy (Ctrl+C).")
     col2.download_button(
-        "⬇️ Download .md",
+        "Download .md",
         data=content,
         file_name=f"parhoai-summary-{mode.value}.md",
         mime="text/markdown",

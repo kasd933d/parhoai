@@ -1,15 +1,18 @@
 """Custom sidebar: navigation, active-document selector, user footer (PRD §11.2).
 
 Streamlit renders its own page menu; this adds the document selector and
-account controls required by the PRD.
+account controls required by the PRD. The ParhoAI wordmark is rendered here
+once (CSS pins it to the top of the sidebar) — page headers show no copy.
 """
 
 from __future__ import annotations
 
+import html
+
 import streamlit as st
 
 from app.services import document_service
-from app.ui import state
+from app.ui import components, state
 
 
 def render() -> None:
@@ -17,7 +20,10 @@ def render() -> None:
     user_id = state.get_user_id()
 
     with st.sidebar:
-        st.markdown('<div class="ph-brand">Parho<span>AI</span></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="ph-brand ph-side-brand">Parho<span>AI</span></div>',
+            unsafe_allow_html=True,
+        )
         st.divider()
 
         # ---- Active document selector (PRD §11.2 footer) ----
@@ -34,6 +40,13 @@ def render() -> None:
             st.caption("No documents yet — upload one from My Documents.")
 
         st.divider()
-        st.caption(f"👤 {state.get_user_email()}")
+        st.markdown(
+            f'<p class="ph-side-user">{components.icon("user", size=15)}'
+            f"<span>{html.escape(state.get_user_email() or '')}</span></p>",
+            unsafe_allow_html=True,
+        )
         if st.button("Logout", use_container_width=True, key="sidebar_logout"):
+            # Reset the landing CTA flag so the next visit shows the default
+            # ["Log in", "Register"] tab order again.
+            st.session_state.pop("auth_open_register", None)
             state.logout()

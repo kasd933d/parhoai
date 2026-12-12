@@ -1,12 +1,13 @@
 # ParhoAI — Streamlit theme & server settings (PRD §11.1)
+# Dark "digital agency" identity: pure-black canvas, acid-lime accent.
 # Extra component CSS lives in app/ui/styles.py (injected once by main.py).
 [theme]
-base = "light"
-primaryColor = "#4F46E5"
-backgroundColor = "#F6F7FB"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0F172A"
-borderColor = "#CBD5E1"
+base = "dark"
+primaryColor = "#C6FF3D"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#0A0A0A"
+textColor = "#F5F5F5"
+borderColor = "#2A2A2A"
 font = "sans serif"
 
 [server]
